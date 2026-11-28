@@ -40,3 +40,11 @@ def test_errors(tmp_path):
     assert "error" in json.loads(webapp.run(-1))
     assert webapp.check_upload(300 * 1024**2, 10) and webapp.check_upload(10, 3000)
     assert webapp.check_upload(10, 10) is None
+
+
+def test_unprotect_folder_frees_files_inside(tmp_path):
+    webapp.load_demo(NOW, str(tmp_path / "demo"))
+    rel = "Documents/중요/계약서.docx"
+    assert next(f for f in json.loads(webapp.run(0))["files"] if f["rel"] == rel)["status"] == "보호"
+    webapp.toggle_protect("Documents/중요")
+    assert next(f for f in json.loads(webapp.run(0))["files"] if f["rel"] == rel)["status"] == "남김"
