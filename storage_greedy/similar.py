@@ -19,7 +19,7 @@ except ImportError:  # Pillow가 없으면 유사 사진 탐지만 건너뛴다
     Image = None
     PIL_AVAILABLE = False
 
-DEFAULT_T = 10  # 해밍 거리 임계값: 실험(작업 14) 전 기본값
+DEFAULT_T = 14  # 해밍 거리 임계값: 합성 이미지 실험으로 정한 값 (결정 13, experiments/exp_dhash_threshold.py)
 
 
 @dataclass

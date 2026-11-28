@@ -7,7 +7,7 @@ import math
 
 from storage_greedy.candidates import Candidate
 
-MAX_FILES = 20  # 결정 16의 실측(작업 14) 전 임시 상한
+MAX_FILES = 22  # 결정 16: 1회 약 1.2초·메모리 약 400MB (n=24는 5초 안이지만 약 1.5GB)
 
 
 def _better(a: tuple[bool, float, int, int], b: tuple[bool, float, int, int]) -> bool:
