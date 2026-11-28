@@ -6,3 +6,4 @@ __pycache__/
 *.html
 out*.json
 .claude/launch.json
+!app/*.html

@@ -1,0 +1,728 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>저장공간 확보 추천 — 시각화</title>
+<!-- 이 파일은 tools/build_app.py가 만든다. 직접 고치지 말고 app/template.html을 고친 뒤 다시 빌드한다. -->
+<script src="https://cdn.jsdelivr.net/pyodide/v314.0.8/full/pyodide.js"></script>
+<style>
+  :root {
+    --bg: #f6f5f2; --panel: #ffffff; --ink: #1f2328; --muted: #6b7280; --line: #e3e1dc;
+    --del: #d64545; --keep: #93a3b8; --prot: #2f9e66; --warn: #e08a1e; --excl: #c4c4c4;
+    --t: #4e79a7; --r: #f28e2b; --l: #59a14f; --accent: #2b5fd9;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif;
+         background: var(--bg); color: var(--ink); font-size: 14px; }
+  header { display: flex; align-items: center; gap: 16px; padding: 12px 20px; background: var(--panel);
+           border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  header h1 { font-size: 18px; margin: 0 8px 0 0; }
+  .tabs { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .tabs button { border: 0; background: transparent; padding: 6px 14px; cursor: pointer; font: inherit; }
+  .tabs button.on { background: var(--ink); color: #fff; }
+  .spacer { flex: 1; }
+  .controls { display: flex; align-items: center; gap: 18px; padding: 12px 20px; flex-wrap: wrap; }
+  .target { display: flex; align-items: center; gap: 6px; }
+  .target input { width: 90px; font: inherit; font-size: 18px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; }
+  .target select, .controls select { font: inherit; padding: 4px; border: 1px solid var(--line); border-radius: 6px; }
+  .target label { font-weight: 600; font-size: 15px; }
+  .err { color: var(--del); font-size: 13px; min-height: 18px; }
+  .summary { margin: 0 20px 12px; padding: 12px 16px; background: var(--panel); border: 1px solid var(--line);
+             border-radius: 10px; display: flex; gap: 22px; flex-wrap: wrap; align-items: baseline; }
+  .summary b { font-size: 18px; }
+  .summary .bad { color: var(--del); font-weight: 600; }
+  main { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(300px, 1fr); gap: 14px; padding: 0 20px 14px; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; min-width: 0; }
+  .panel h2 { font-size: 15px; margin: 0 0 10px; }
+  .legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin-bottom: 8px; }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 2px;
+                         margin-right: 4px; vertical-align: -1px; background: var(--c); }
+  svg.treemap { width: 100%; height: auto; display: block; border-radius: 6px; background: #fafaf8; }
+  svg.treemap rect.file { cursor: pointer; }
+  .treelist { max-height: 480px; overflow: auto; font-size: 13px; }
+  .row { display: flex; align-items: center; gap: 8px; padding: 3px 6px; border-radius: 4px; cursor: default; }
+  .row.file { cursor: pointer; }
+  .row.file:hover { background: #f1f0ec; }
+  .row.sel { background: #e6edff; }
+  .row .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row .sz { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .row.excl { color: #9a9a9a; font-style: italic; }
+  .chip { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 12px; color: #fff; background: var(--c); white-space: nowrap; }
+  .badge { display: inline-block; padding: 1px 6px; border-radius: 4px; font-size: 11px; background: #fff3d6; color: #8a5a00; border: 1px solid #f0d18a; margin-left: 6px; }
+  .detail .path { font-size: 16px; font-weight: 600; word-break: break-all; }
+  .detail .sub { color: var(--muted); margin: 4px 0 12px; }
+  .detail ul { margin: 6px 0 12px; padding-left: 18px; }
+  .detail a, .link { color: var(--accent); cursor: pointer; text-decoration: underline; }
+  .impbar { display: flex; height: 16px; border-radius: 4px; overflow: hidden; background: #eee; margin: 6px 0; }
+  .impbar div { height: 100%; }
+  .implegend { font-size: 12px; color: var(--muted); line-height: 1.7; }
+  button.act { font: inherit; padding: 6px 12px; border-radius: 6px; border: 1px solid var(--line); background: #fff; cursor: pointer; }
+  button.act:hover { background: #f1f0ec; }
+  .bottom { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; padding: 0 20px 20px; }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; }
+  th, td { text-align: left; padding: 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 500; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  tr.best td { background: #eef3ff; }
+  tr.click { cursor: pointer; }
+  .lossbar { height: 10px; background: var(--accent); border-radius: 3px; min-width: 2px; }
+  .muted { color: var(--muted); }
+  .note { color: var(--muted); font-size: 12px; padding: 0 20px 24px; }
+  #loading { position: fixed; inset: 0; background: rgba(246,245,242,.96); display: flex; flex-direction: column;
+             align-items: center; justify-content: center; gap: 12px; font-size: 16px; z-index: 10; }
+  #loading .small { font-size: 13px; color: var(--muted); }
+  .hidden { display: none !important; }
+  #present { margin: 0 20px 14px; background: var(--panel); border: 2px solid var(--accent); border-radius: 12px; padding: 16px 18px; }
+  #present .head { display: flex; align-items: baseline; gap: 12px; }
+  #present .num { color: var(--accent); font-weight: 700; }
+  #present h2 { margin: 0; font-size: 20px; }
+  #present .key { font-size: 16px; font-weight: 600; margin: 8px 0 4px; }
+  #present .desc { color: #3b4048; line-height: 1.6; margin-bottom: 10px; }
+  #present .nav { display: flex; gap: 8px; align-items: center; margin-top: 12px; }
+  #present .dots span { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #d0d4dc; margin: 0 3px; }
+  #present .dots span.on { background: var(--accent); }
+  .viz { display: flex; gap: 16px; flex-wrap: wrap; align-items: flex-start; }
+  .viz .col { flex: 1 1 220px; min-width: 200px; background: #fafaf8; border: 1px solid var(--line); border-radius: 8px; padding: 10px; }
+  .viz .col h3 { font-size: 13px; margin: 0 0 6px; color: var(--muted); font-weight: 600; }
+  .viz .item { font-size: 13px; padding: 3px 0; border-bottom: 1px dashed #e4e2dc; }
+  .viz .arrow { align-self: center; font-size: 22px; color: var(--muted); }
+  .grid8 { display: grid; grid-template-columns: repeat(8, 12px); gap: 1px; margin: 4px 0; }
+  .grid8 span { width: 12px; height: 12px; background: #e9e9e9; }
+  .grid8 span.one { background: #444; }
+  .grid8 span.diff { outline: 2px solid var(--del); outline-offset: -2px; }
+  .gauge { position: relative; height: 34px; background: #eceae4; border-radius: 6px; overflow: hidden; margin: 8px 0; }
+  .gauge .seg { position: absolute; top: 0; bottom: 0; color: #fff; font-size: 12px; display: flex; align-items: center;
+                justify-content: center; border-right: 2px solid #fff; overflow: hidden; white-space: nowrap; }
+  .gauge .goal { position: absolute; top: -2px; bottom: -2px; width: 3px; background: #111; }
+  .ibar { display: flex; align-items: center; gap: 8px; font-size: 12px; margin: 2px 0; }
+  .ibar .nm { width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ibar .bar { flex: 1; display: flex; height: 12px; background: #eee; border-radius: 3px; overflow: hidden; }
+  .dim { opacity: .25; transition: opacity .2s; }
+  .focus { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: 10px; }
+</style>
+</head>
+<body>
+<div id="loading"><div id="loading-msg">파이썬을 불러오는 중… (처음에는 몇 초 걸립니다)</div>
+  <div class="small">인터넷에서 Pyodide(브라우저용 파이썬)를 받아 옵니다. 파일은 이 브라우저 안에서만 다룹니다.</div></div>
+
+<header>
+  <h1>저장공간 확보 추천</h1>
+  <div class="tabs" id="mode-tabs"><button data-mode="explore" class="on">탐색</button><button data-mode="present">발표</button></div>
+  <span class="spacer"></span>
+  <span class="muted" id="folder-label"></span>
+  <button class="act" id="btn-demo">데모로 돌아가기</button>
+  <button class="act" id="btn-upload" title="테스트용 폴더를 고르세요. 파일은 이 브라우저 안에만 복사되고 원본은 바뀌지 않습니다.">내 폴더 불러오기</button>
+  <input type="file" id="folder-input" webkitdirectory multiple class="hidden">
+</header>
+
+<section class="controls">
+  <div>
+    <div class="target">
+      <label for="target-num">지울 용량</label>
+      <input id="target-num" type="number" min="0" step="0.1" value="2">
+      <select id="target-unit"><option>B</option><option>KB</option><option selected>MB</option><option>GB</option></select>
+    </div>
+    <div class="err" id="target-err"></div>
+  </div>
+  <div>유사 사진:
+    <label><input type="radio" name="simmode" value="auto" checked> 자동 판단</label>
+    <label><input type="radio" name="simmode" value="review"> 직접 확인</label>
+  </div>
+  <div>보는 전략: <select id="strategy"></select></div>
+</section>
+
+<section id="present" class="hidden"></section>
+<div class="summary" id="summary"></div>
+
+<main id="main">
+  <section class="panel" id="left">
+    <div class="tabs" id="left-tabs" style="margin-bottom:10px"><button data-tab="map" class="on">트리맵</button><button data-tab="list">트리 목록</button></div>
+    <div class="legend" id="legend"></div>
+    <div id="map-wrap"></div>
+    <div id="list-wrap" class="treelist hidden"></div>
+  </section>
+  <section class="panel detail" id="detail"></section>
+</main>
+
+<section class="bottom" id="bottom">
+  <div class="panel" id="compare"></div>
+  <div class="panel" id="reco"></div>
+  <div class="panel" id="lists" style="grid-column: 1 / -1"></div>
+</section>
+<div class="note" id="note"></div>
+
+<script id="py-sources" type="application/json">/*PY_SOURCES*/null</script>
+<script>
+"use strict";
+const PYODIDE_URL = "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/";
+const STATUS_COLOR = { "삭제 추천": "var(--del)", "남김": "var(--keep)", "보호": "var(--prot)",
+                       "검사 중 변경": "var(--warn)", "읽기 실패": "var(--warn)", "분석 제외": "var(--excl)" };
+const UNITS = { B: 1, KB: 1024, MB: 1024 ** 2, GB: 1024 ** 3 };
+
+const S = { py: null, web: null, data: null, selected: null, strategy: null, leftTab: "map",
+            mode: "explore", step: 0, timer: null, uploads: 0 };
+
+// ---------- 작은 도우미 (사용자 문자열은 항상 textContent로 넣는다) ----------
+function el(tag, props = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (k === "class") node.className = v;
+    else if (k === "style") node.style.cssText = v;
+    else if (k.startsWith("on")) node.addEventListener(k.slice(2), v);
+    else node.setAttribute(k, v);
+  }
+  for (const c of children.flat()) {
+    if (c === null || c === undefined || c === false) continue;
+    node.appendChild(typeof c === "string" || typeof c === "number" ? document.createTextNode(String(c)) : c);
+  }
+  return node;
+}
+function svg(tag, attrs = {}) {
+  const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+  return node;
+}
+function fmt(n) {
+  if (n === null || n === undefined) return "";
+  if (n < 1024) return `${n} B`;
+  const names = ["KB", "MB", "GB", "TB"]; let v = n / 1024, i = 0;
+  while (v >= 1024 && i < names.length - 1) { v /= 1024; i++; }
+  return `${v.toFixed(1)} ${names[i]}`;
+}
+function chip(status) { return el("span", { class: "chip", style: `--c:${STATUS_COLOR[status] || "#999"}` }, status); }
+function clear(node) { while (node.firstChild) node.removeChild(node.firstChild); return node; }
+
+// ---------- 파이썬 호출 ----------
+function call(fn, ...args) {
+  // JS의 null은 Pyodide에서 None이 아니라 별도 값(jsnull)이 되므로 undefined(→ None)로 바꿔 넘긴다
+  const out = JSON.parse(S.web[fn](...args.map(a => (a === null ? undefined : a))));
+  if (out.error) throw new Error(out.error);
+  return out;
+}
+function targetBytes() {
+  const raw = document.getElementById("target-num").value.trim();
+  const v = Number(raw);
+  if (raw === "" || !Number.isFinite(v) || v < 0) return null;
+  return Math.round(v * UNITS[document.getElementById("target-unit").value]);
+}
+function recompute(runExhaustive = null) {
+  const t = targetBytes();
+  const err = document.getElementById("target-err");
+  if (t === null) { err.textContent = "0 이상의 숫자를 입력하세요. (이전 결과를 그대로 보여 줍니다)"; return; }
+  err.textContent = "";
+  try {
+    S.data = call("run", t, runExhaustive);
+  } catch (e) { err.textContent = e.message; return; }
+  if (!S.data.strategies.some(s => s.name === S.strategy)) S.strategy = null;
+  render();
+}
+function scheduleRecompute() { clearTimeout(S.timer); S.timer = setTimeout(() => recompute(), 300); }
+
+// ---------- 보고 있는 전략에 따른 상태 ----------
+function viewStrategy() { return S.data.strategies.find(s => s.name === (S.strategy || S.data.best)); }
+function deletedSet() {
+  const s = viewStrategy();
+  return new Set([...S.data.stage1.order, ...s.stage2_order]);
+}
+function statusOf(f, deleted) {
+  if (deleted.has(f.rel)) return "삭제 추천";
+  return f.status === "삭제 추천" ? "남김" : f.status;
+}
+function fileByRel() { return new Map(S.data.files.map(f => [f.rel, f])); }
+
+// ---------- 그리기 ----------
+function render() {
+  if (!S.data) return;
+  renderStrategySelect(); renderSummary(); renderLegend(); renderLeft(); renderDetail();
+  renderCompare(); renderReco(); renderLists();
+  document.getElementById("note").textContent = "※ " + S.data.note + " 이 화면은 파일을 지우지 않고 추천만 보여 줍니다.";
+  if (S.mode === "present" && typeof renderPresent === "function") renderPresent();
+}
+
+function renderStrategySelect() {
+  const sel = clear(document.getElementById("strategy"));
+  for (const s of S.data.strategies) {
+    const o = el("option", { value: s.name }, s.name + (s.name === S.data.best ? " (추천)" : ""));
+    if (s.name === (S.strategy || S.data.best)) o.selected = true;
+    sel.appendChild(o);
+  }
+}
+
+function renderSummary() {
+  const s = viewStrategy(), box = clear(document.getElementById("summary"));
+  box.append(
+    el("span", {}, "예상 확보 ", el("b", {}, fmt(s.secured)), ` / 목표 ${fmt(S.data.target)}`),
+    el("span", {}, "삭제 손실 합 ", el("b", {}, s.loss.toFixed(2))),
+    el("span", {}, `지울 파일 ${s.count}개`),
+    el("span", {}, "추천 전략: ", el("b", {}, S.data.best)),
+  );
+  if (!s.reached) box.append(el("span", { class: "bad" }, "목표 확보 불가: 후보를 모두 골라도 목표에 못 미칩니다"));
+  if (S.data.target === 0) box.append(el("span", { class: "muted" }, "목표가 0이라 아무것도 지우지 않습니다"));
+}
+
+function renderLegend() {
+  const box = clear(document.getElementById("legend"));
+  for (const s of ["삭제 추천", "남김", "보호", "검사 중 변경", "읽기 실패", "분석 제외"])
+    box.append(el("span", { style: `--c:${STATUS_COLOR[s]}` }, s));
+}
+
+function renderLeft() {
+  document.querySelectorAll("#left-tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === S.leftTab));
+  document.getElementById("map-wrap").classList.toggle("hidden", S.leftTab !== "map");
+  document.getElementById("list-wrap").classList.toggle("hidden", S.leftTab !== "list");
+  renderTreemap(); renderTreeList();
+}
+
+function related(f) {
+  if (!f) return new Set();
+  return new Set(S.data.files.filter(x => x.rel !== f.rel &&
+    ((f.dup_group !== null && x.dup_group === f.dup_group) ||
+     (f.similar_group !== null && x.similar_group === f.similar_group))).map(x => x.rel));
+}
+
+function renderTreemap() {
+  const wrap = clear(document.getElementById("map-wrap"));
+  const { w, h } = S.data.treemap_size, files = fileByRel(), deleted = deletedSet();
+  const sel = S.selected ? files.get(S.selected) : null, rel = related(sel);
+  const root = svg("svg", { viewBox: `0 0 ${w} ${h}`, class: "treemap", role: "img", "aria-label": "폴더 용량 트리맵" });
+  for (const r of S.data.treemap) {
+    if (r.is_dir) {
+      root.appendChild(svg("rect", { x: r.x, y: r.y, width: r.w, height: r.h, fill: "none", stroke: "#d9d6cf", "stroke-width": 1 }));
+      continue;
+    }
+    const f = files.get(r.rel); if (!f) continue;
+    const st = statusOf(f, deleted);
+    const rect = svg("rect", { x: r.x + 0.5, y: r.y + 0.5, width: Math.max(r.w - 1, 0.5), height: Math.max(r.h - 1, 0.5),
+      fill: STATUS_COLOR[st], class: "file", rx: 2,
+      stroke: f.rel === S.selected ? "#111" : rel.has(f.rel) ? "#111" : "#fff",
+      "stroke-width": f.rel === S.selected ? 3 : rel.has(f.rel) ? 2 : 1,
+      "stroke-dasharray": rel.has(f.rel) ? "5 3" : "" });
+    const title = svg("title"); title.textContent = `${f.rel} — ${fmt(f.size)} · ${st}`;
+    rect.appendChild(title);
+    rect.addEventListener("click", () => select(f.rel));
+    root.appendChild(rect);
+    if (r.w > 70 && r.h > 18) {
+      const t = svg("text", { x: r.x + 6, y: r.y + 15, fill: "#fff", "font-size": 12, "pointer-events": "none" });
+      t.textContent = f.name.length > r.w / 7 ? f.name.slice(0, Math.floor(r.w / 7) - 1) + "…" : f.name;
+      root.appendChild(t);
+    }
+  }
+  wrap.appendChild(root);
+  wrap.appendChild(el("div", { class: "muted", style: "font-size:12px;margin-top:6px" },
+    "칸 하나가 파일 하나이고, 넓이는 파일 크기에 비례합니다. 점선 테두리는 고른 파일과 같은 중복·유사 묶음입니다."));
+}
+
+function renderTreeList() {
+  const wrap = clear(document.getElementById("list-wrap"));
+  const files = fileByRel(), deleted = deletedSet();
+  // 부모 → 자식 목록 (제외 항목 포함), 스택으로 전위 순서 출력
+  const children = new Map();
+  for (const row of S.data.tree) {
+    const key = row.parent_rel ?? "__root__";
+    if (!children.has(key)) children.set(key, []);
+    children.get(key).push(row);
+  }
+  const rootRow = S.data.tree.find(r => r.parent_rel === null);
+  const stack = [[rootRow, 0]];
+  while (stack.length) {
+    const [row, depth] = stack.pop();
+    const pad = `padding-left:${6 + depth * 16}px`;
+    if (row.excluded) {
+      wrap.appendChild(el("div", { class: "row excl", style: pad }, el("span", { class: "nm" }, (row.is_dir ? "📁 " : "") + row.name),
+        el("span", {}, "분석 제외")));
+    } else if (row.is_dir) {
+      wrap.appendChild(el("div", { class: "row", style: pad }, el("span", { class: "nm" }, "📁 " + (row.parent_rel === null ? S.data.root_name : row.name)),
+        el("span", { class: "sz" }, fmt(row.size))));
+    } else {
+      const f = files.get(row.rel), st = statusOf(f, deleted);
+      wrap.appendChild(el("div", { class: "row file" + (f.rel === S.selected ? " sel" : ""), style: pad, onclick: () => select(f.rel) },
+        el("span", { class: "nm" }, (f.protected ? "🔒 " : "") + row.name), el("span", { class: "sz" }, fmt(row.size)), chip(st)));
+    }
+    const kids = (children.get(row.rel) || []).slice().sort((a, b) => (b.excluded - a.excluded) || b.name.localeCompare(a.name));
+    for (const k of kids) stack.push([k, depth + 1]);
+  }
+}
+
+function select(rel) { S.selected = rel; render(); }
+
+function stageText(f) {
+  if (f.stage === 1) return "1단계 후보 (중복 사본은 먼저 고릅니다)";
+  if (f.stage === 2) return "2단계 후보 (모자란 용량만 그리디로 고릅니다)";
+  return "삭제 후보 아님";
+}
+
+function renderDetail() {
+  const box = clear(document.getElementById("detail"));
+  box.appendChild(el("h2", {}, "선택한 파일"));
+  const files = fileByRel(), f = S.selected ? files.get(S.selected) : null;
+  if (!f) { box.appendChild(el("p", { class: "muted" }, "트리맵이나 트리 목록에서 파일을 눌러 보세요. 왜 지워지거나 남는지 여기 나옵니다.")); return; }
+  const st = statusOf(f, deletedSet());
+  box.append(el("div", { class: "path" }, f.rel, f.simulated ? el("span", { class: "badge" }, "시뮬레이션") : null),
+             el("div", { class: "sub" }, `${fmt(f.size)} · ${f.category} · `, chip(st)));
+  box.append(el("div", {}, stageText(f)));
+  const reasons = el("ul");
+  for (const r of f.reasons) {
+    if (r === "중복 사본" && f.kept_rel) {
+      reasons.appendChild(el("li", {}, "중복 사본 — 같은 내용으로 남는 파일: ", el("a", { onclick: () => select(f.kept_rel) }, f.kept_rel)));
+    } else reasons.appendChild(el("li", {}, r));
+  }
+  if (!f.reasons.length) reasons.appendChild(el("li", { class: "muted" }, "특별한 이유 없음 (중요도에 따라 판단)"));
+  box.append(el("b", {}, "이유"), reasons);
+
+  const imp = f.importance;
+  box.append(el("b", {}, `중요도 ${imp.total.toFixed(1)}점`),
+    el("div", { class: "impbar" },
+      el("div", { style: `width:${imp.wt}%;background:var(--t)` }), el("div", { style: `width:${imp.wr}%;background:var(--r)` }),
+      el("div", { style: `width:${imp.wl}%;background:var(--l)` })),
+    el("div", { class: "implegend" },
+      el("div", {}, `■ 종류 ${imp.t}점 × 0.5 = ${imp.wt.toFixed(1)}`),
+      el("div", {}, `■ 최근성 ${imp.r}점 × 0.3 = ${imp.wr.toFixed(1)}`),
+      el("div", {}, `■ 위치 ${imp.l}점 × 0.2 = ${imp.wl.toFixed(1)}`)));
+  box.lastChild.children[0].style.color = "var(--t)"; box.lastChild.children[1].style.color = "var(--r)"; box.lastChild.children[2].style.color = "var(--l)";
+  if (f.loss !== null) box.append(el("p", {}, el("b", {}, "삭제 손실 "), f.loss.toFixed(2),
+    el("span", { class: "muted" }, f.loss === 0 ? " (같은 내용이 남으므로 잃는 것이 없음)" : f.loss < imp.total ? " (비슷한 사진이 남아 할인됨)" : f.loss > imp.total ? " (묶음의 마지막 사진이라 할인분을 되돌려 받음)" : "")));
+  const rel = [...related(f)];
+  if (rel.length) {
+    const ul = el("ul");
+    for (const r of rel) ul.appendChild(el("li", {}, el("a", { onclick: () => select(r) }, r)));
+    box.append(el("b", {}, f.similar_group !== null ? "같은 묶음의 파일 (중복·유사)" : "같은 내용의 파일"), ul);
+  }
+  const canProtect = st !== "검사 중 변경" && st !== "읽기 실패";
+  if (canProtect) box.append(el("button", { class: "act", onclick: () => toggleProtect(f.rel) },
+    f.protected ? "보호 해제" : "이 파일 보호하기"));
+}
+
+function toggleProtect(rel) {
+  try { call("toggle_protect", rel); } catch (e) { document.getElementById("target-err").textContent = e.message; return; }
+  recompute();
+}
+
+function renderCompare() {
+  const box = clear(document.getElementById("compare"));
+  box.appendChild(el("h2", {}, "전략 비교 (평가 순서: 목표 확보 → 손실 합 → 초과량 → 파일 수)"));
+  const max = Math.max(...S.data.strategies.map(s => s.loss), 1);
+  const t = el("table", {}, el("tr", {}, el("th", {}, "전략"), el("th", {}, "손실 합"), el("th", { class: "num" }, "확보"),
+    el("th", { class: "num" }, "초과"), el("th", { class: "num" }, "파일"), el("th", {}, "목표")));
+  for (const s of S.data.strategies) {
+    t.appendChild(el("tr", { class: "click" + (s.name === S.data.best ? " best" : ""), onclick: () => { S.strategy = s.name; render(); } },
+      el("td", {}, s.name, s.name === S.data.best ? " ◀ 추천" : ""),
+      el("td", {}, el("div", { class: "lossbar", style: `width:${(s.loss / max) * 100}%` }), s.loss.toFixed(2)),
+      el("td", { class: "num" }, fmt(s.secured)), el("td", { class: "num" }, fmt(s.excess)),
+      el("td", { class: "num" }, s.count), el("td", {}, s.reached ? "확보" : "미달")));
+  }
+  box.appendChild(t);
+  const ex = S.data.exhaustive, exBox = el("div", { style: "margin-top:10px" }, el("b", {}, "완전탐색(최적) 비교: "));
+  if (ex.status === "done") {
+    exBox.append(`손실 합 ${ex.loss.toFixed(2)}, 확보 ${fmt(ex.secured)}, 파일 ${ex.count}개 — `,
+      el("b", {}, ex.same_as_best ? "추천 전략이 최적과 같습니다" : "추천 전략이 최적보다 나쁩니다"),
+      el("span", { class: "muted" }, ` (2단계 후보 ${ex.n}개의 모든 조합 확인)`));
+  } else if (ex.status === "button") {
+    exBox.append(el("button", { class: "act", onclick: () => recompute(true) }, `완전탐색 실행 (후보 ${ex.n}개, 몇 초 걸릴 수 있음)`));
+  } else exBox.append(el("span", { class: "muted" }, `후보가 ${ex.n}개라 생략합니다 (최대 22개)`));
+  box.appendChild(exBox);
+}
+
+function reasonText(f) {
+  return f.reasons.map(r => r === "중복 사본" && f.kept_rel ? `중복 사본 (남는 파일: ${f.kept_rel})` : r).join(", ");
+}
+
+function renderReco() {
+  const box = clear(document.getElementById("reco")), files = fileByRel(), s = viewStrategy();
+  box.appendChild(el("h2", {}, `삭제 추천 목록 — ${s.name}`));
+  const order = [...S.data.stage1.order.map(r => [r, 1]), ...s.stage2_order.map(r => [r, 2])];
+  if (!order.length) { box.appendChild(el("p", { class: "muted" }, "지울 파일이 없습니다.")); return; }
+  const t = el("table", {}, el("tr", {}, el("th", {}, "#"), el("th", {}, "단계"), el("th", {}, "파일"), el("th", { class: "num" }, "크기"),
+    el("th", { class: "num" }, "손실"), el("th", {}, "이유")));
+  order.forEach(([r, stage], i) => {
+    const f = files.get(r);
+    t.appendChild(el("tr", { class: "click", onclick: () => select(r) }, el("td", {}, i + 1), el("td", {}, `${stage}단계`),
+      el("td", {}, r), el("td", { class: "num" }, fmt(f.size)), el("td", { class: "num" }, f.loss.toFixed(2)), el("td", {}, reasonText(f))));
+  });
+  box.appendChild(t);
+}
+
+function renderLists() {
+  const box = clear(document.getElementById("lists"));
+  box.appendChild(el("h2", {}, "그 밖의 결과"));
+  const add = (title, items) => { if (!items.length) return; const ul = el("ul"); items.forEach(i => ul.appendChild(i)); box.append(el("b", {}, title), ul); };
+  add(`읽지 못한 항목 ${S.data.issues.length}개 (삭제 후보에서 제외)`, S.data.issues.map(i => el("li", {}, `${i.rel} — ${i.reason}`)));
+  add(`검사 중 바뀐 파일 ${S.data.changed.length}개 (삭제 후보에서 제외)`, S.data.changed.map(c =>
+    el("li", {}, `${c.rel} — ${c.what} 변경`, c.simulated ? el("span", { class: "badge" }, "시뮬레이션") : null)));
+  add("유사 사진 묶음" + (S.data.mode === "review" ? " — 직접 확인 모드: 자동으로 지우지 않습니다" : ""),
+    S.data.similar.groups.map(g => el("li", {}, `대표 ${g.rep_rel} ≈ ` + g.members.map(m => `${m.rel} (거리 ${m.distance})`).join(", "))));
+  add("경고", S.data.warnings.map(w => el("li", {}, w)));
+  box.append(el("p", { class: "muted" }, `분석 제외(숨김·시스템 이름) 항목 ${S.data.excluded_count}개는 트리 목록에 회색으로 보입니다.`));
+}
+
+// ---------- 이벤트 ----------
+document.getElementById("target-num").addEventListener("input", scheduleRecompute);
+document.getElementById("target-unit").addEventListener("change", () => recompute());
+document.getElementById("strategy").addEventListener("change", e => { S.strategy = e.target.value; render(); });
+document.querySelectorAll("input[name=simmode]").forEach(r => r.addEventListener("change", e => {
+  try { call("configure", undefined, e.target.value); } catch (err) { document.getElementById("target-err").textContent = err.message; return; }
+  recompute();
+}));
+document.querySelectorAll("#left-tabs button").forEach(b => b.addEventListener("click", () => { S.leftTab = b.dataset.tab; render(); }));
+document.querySelectorAll("#mode-tabs button").forEach(b => b.addEventListener("click", () => setMode(b.dataset.mode)));
+function setMode(mode) {
+  S.mode = mode;
+  document.querySelectorAll("#mode-tabs button").forEach(b => b.classList.toggle("on", b.dataset.mode === mode));
+  if (typeof onModeChange === "function") onModeChange();
+  render();
+}
+
+// ---------- 시작 ----------
+async function boot() {
+  const msg = document.getElementById("loading-msg");
+  try {
+    S.py = await loadPyodide({ indexURL: PYODIDE_URL });
+    msg.textContent = "이미지 처리 도구(Pillow)를 불러오는 중…";
+    await S.py.loadPackage("pillow");
+    const sources = JSON.parse(document.getElementById("py-sources").textContent);
+    S.py.FS.mkdirTree("/app/storage_greedy");
+    for (const [name, src] of Object.entries(sources)) S.py.FS.writeFile("/app/storage_greedy/" + name, src);
+    S.py.runPython("import sys; sys.path.insert(0, '/app')");
+    S.web = S.py.pyimport("storage_greedy.webapp");
+    msg.textContent = "데모 폴더를 만들고 분석하는 중…";
+    loadDemo();
+    document.getElementById("loading").classList.add("hidden");
+  } catch (e) {
+    msg.textContent = "불러오지 못했습니다: " + e.message + " — 인터넷 연결을 확인하고 새로고침하세요.";
+  }
+}
+function loadDemo() {
+  const out = call("load_demo", Date.now() / 1000);
+  document.getElementById("folder-label").textContent = "폴더: 데모 (브라우저 안의 가상 폴더)";
+  document.getElementById("target-num").value = (out.hint_target / UNITS.MB).toString();
+  document.getElementById("target-unit").value = "MB";
+  document.querySelector("input[name=simmode][value=auto]").checked = true;
+  S.selected = null; S.strategy = null;
+  recompute();
+}
+// ---------- 발표 모드: 스캔부터 추천까지 7단계 (화면은 같은 run 결과를 그대로 쓴다) ----------
+const STEPS = [
+  { title: "스캔", focus: ["left"], tab: "list",
+    key: "재귀 대신 스택으로 폴더를 돌고, 파일 정보는 해시 테이블에 담습니다.",
+    desc: "폴더를 스택에 넣고 하나씩 꺼내 그 안의 항목을 읽습니다. 하위 폴더는 다시 스택에 넣으므로 깊이 제한이 없습니다. 숨김·시스템 이름은 분석에서 빼고(회색), 보호 경로 아래 파일에는 자물쇠를 붙입니다.",
+    viz: vizScan },
+  { title: "중요도", focus: [],
+    key: "중요도 = 종류 × 0.5 + 최근성 × 0.3 + 위치 × 0.2",
+    desc: "파일 종류(개인 문서·사진은 높고 설치·임시 파일은 낮음), 최근에 쓴 정도, 저장 위치(문서·사진 폴더는 높고 다운로드·캐시는 낮음)를 점수로 매겨 더합니다.",
+    viz: vizImportance },
+  { title: "중복 찾기", focus: ["left"], tab: "map",
+    key: "크기로 먼저 거르고, 같은 크기끼리만 내용 해시를 비교합니다.",
+    desc: "크기가 다르면 내용도 다르므로 해시를 계산할 필요가 없습니다. 해시까지 같으면 중복이고, 그중 중요도가 가장 높은 하나를 남기고 나머지를 '중복 사본'으로 둡니다.",
+    viz: vizDup },
+  { title: "유사 사진", focus: [],
+    key: "사진을 9×8로 줄여 64비트 지문(dHash)을 만들고, 다른 비트 수(거리)가 T 이하면 비슷한 사진입니다.",
+    desc: "묶음마다 해상도가 가장 높은 사진을 대표로 남깁니다. 나머지는 대표와 가까울수록 삭제 손실을 깎아 줍니다(완전히 같지는 않으므로 0까지는 아님).",
+    viz: vizSimilar },
+  { title: "1단계: 중복 사본 먼저", focus: [],
+    key: "중복 사본은 지워도 같은 내용이 남으므로 삭제 손실이 0입니다. 그래서 가장 먼저 고릅니다.",
+    desc: "원래 중요도가 낮은 사본부터 목표에 닿을 때까지 고릅니다. 사본만으로 모자라면 남은 용량을 2단계에서 채웁니다.",
+    viz: vizStage1 },
+  { title: "2단계: 그리디 세 가지", focus: [],
+    key: "모자란 용량만, 세 가지 정렬 기준으로 앞에서부터 고릅니다(그리디).",
+    desc: "기준이 다르면 고르는 파일과 순서가 달라집니다. 유사 사진의 대표는 같은 묶음의 다른 사진을 모두 고른 뒤에야 고를 수 있습니다.",
+    viz: vizStage2 },
+  { title: "평가와 추천", focus: ["compare"],
+    key: "목표 확보 → 삭제 손실 합 → 초과량 → 파일 수 순서로 비교해 가장 좋은 전략을 추천합니다.",
+    desc: "작은 문제에서는 모든 조합을 확인하는 완전탐색으로 최적 답을 구해 그리디 결과와 비교합니다.",
+    viz: vizEvaluate },
+];
+
+function onModeChange() {
+  const box = document.getElementById("present");
+  box.classList.toggle("hidden", S.mode !== "present");
+  if (S.mode === "present") { S.step = 0; applyStepSetup(); }
+  else for (const id of ["summary", "left", "detail", "compare", "reco", "lists"]) {
+    document.getElementById(id).classList.remove("dim", "focus");
+  }
+}
+function applyStepSetup() { const st = STEPS[S.step]; if (st.tab) S.leftTab = st.tab; }
+function go(delta) {
+  const next = Math.min(STEPS.length - 1, Math.max(0, S.step + delta));
+  if (next === S.step) return;
+  S.step = next; applyStepSetup(); render();
+}
+document.addEventListener("keydown", e => {
+  if (S.mode !== "present" || e.target.tagName === "INPUT") return;
+  if (e.key === "ArrowRight") go(1);
+  if (e.key === "ArrowLeft") go(-1);
+});
+
+function renderPresent() {
+  const st = STEPS[S.step], box = clear(document.getElementById("present"));
+  const dots = el("span", { class: "dots" }, STEPS.map((_, i) => el("span", { class: i === S.step ? "on" : "" })));
+  box.append(
+    el("div", { class: "head" }, el("span", { class: "num" }, `${S.step + 1} / ${STEPS.length}`), el("h2", {}, st.title)),
+    el("div", { class: "key" }, st.key), el("div", { class: "desc" }, st.desc),
+    st.viz(),
+    el("div", { class: "nav" },
+      el("button", { class: "act", onclick: () => go(-1) }, "◀ 이전"), el("button", { class: "act", onclick: () => go(1) }, "다음 ▶"),
+      dots, el("span", { class: "muted" }, "키보드 ←/→로도 넘길 수 있습니다. 지울 용량은 발표 중에도 바꿀 수 있습니다.")));
+  for (const id of ["summary", "left", "detail", "compare", "reco", "lists"]) {
+    const on = st.focus.includes(id);
+    document.getElementById(id).classList.toggle("dim", !on);
+    document.getElementById(id).classList.toggle("focus", on);
+  }
+  document.getElementById("left-tabs").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.tab === S.leftTab));
+}
+
+function col(title, ...items) { return el("div", { class: "col" }, el("h3", {}, title), ...items); }
+function item(...c) { return el("div", { class: "item" }, ...c); }
+
+function vizScan() {
+  const files = S.data.files, dirs = S.data.tree.filter(r => r.is_dir && !r.excluded).length;
+  return el("div", { class: "viz" },
+    col("스택으로 읽은 폴더", item(el("b", {}, `${dirs}개`), " (루트 포함)")),
+    col("해시 테이블에 담은 파일", item(el("b", {}, `${files.length}개`), " — 경로로 바로 찾음")),
+    col("분석 제외 (숨김·시스템)", item(el("b", {}, `${S.data.excluded_count}개`), " — 회색 줄")),
+    col("보호 파일", item(el("b", {}, `${files.filter(f => f.protected).length}개`), " — 🔒 표시")));
+}
+
+function vizImportance() {
+  const files = S.data.files.slice().sort((a, b) => b.importance.total - a.importance.total);
+  const wrap = el("div", {}, el("div", { class: "implegend" },
+    el("span", { style: "color:var(--t)" }, "■ 종류×0.5  "), el("span", { style: "color:var(--r)" }, "■ 최근성×0.3  "),
+    el("span", { style: "color:var(--l)" }, "■ 위치×0.2")));
+  for (const f of files) {
+    const i = f.importance;
+    wrap.appendChild(el("div", { class: "ibar" }, el("span", { class: "nm" }, f.rel),
+      el("div", { class: "bar" }, el("div", { style: `width:${i.wt}%;background:var(--t)` }),
+        el("div", { style: `width:${i.wr}%;background:var(--r)` }), el("div", { style: `width:${i.wl}%;background:var(--l)` })),
+      el("b", {}, i.total.toFixed(1))));
+  }
+  return wrap;
+}
+
+function vizDup() {
+  const d = S.data.dup;
+  return el("div", { class: "viz" },
+    col("① 크기가 같은 묶음", ...(d.size_groups.length ? d.size_groups.map(g => item(el("b", {}, fmt(g.size)), " : ", g.rels.join(", "))) : [item("없음")])),
+    el("div", { class: "arrow" }, "→"),
+    col("② 내용 해시까지 같은 묶음", ...(d.groups.length ? d.groups.map(g => item(el("code", {}, g.hash8 + "…"), " : ", g.rels.join(", "))) : [item("없음")])),
+    el("div", { class: "arrow" }, "→"),
+    col("③ 남는 파일 / 중복 사본", ...d.groups.map(g => item("남김: ", el("b", {}, g.kept_rel || "보호 파일"), el("br"),
+      "사본: ", g.rels.filter(r => r !== g.kept_rel).join(", ")))));
+}
+
+function grid(bits, ref) {
+  const g = el("div", { class: "grid8" });
+  for (let i = 0; i < 64; i++) g.appendChild(el("span", { class: (bits[i] === "1" ? "one" : "") + (ref && bits[i] !== ref[i] ? " diff" : "") }));
+  return g;
+}
+function vizSimilar() {
+  const groups = S.data.similar.groups;
+  if (!groups.length) return el("div", { class: "muted" }, "비슷한 사진 묶음이 없습니다.");
+  const wrap = el("div", { class: "viz" });
+  for (const g of groups) {
+    const ref = g.bits[g.rep_rel];
+    wrap.appendChild(col(`대표 (해상도 높음): ${g.rep_rel}`, grid(ref, null)));
+    for (const m of g.members)
+      wrap.appendChild(col(`${m.rel} — 거리 ${m.distance} ≤ T=${S.data.similar.T}`, grid(g.bits[m.rel], ref),
+        el("div", { class: "muted", style: "font-size:12px" }, "빨간 테두리 = 대표와 다른 비트")));
+  }
+  if (S.data.mode === "review") wrap.appendChild(el("div", { class: "muted" }, "직접 확인 모드: 묶음만 보여 주고 자동으로 지우지 않습니다."));
+  return wrap;
+}
+
+function gauge(segments, target, total) {
+  const g = el("div", { class: "gauge" });
+  let x = 0;
+  for (const [label, size, color] of segments) {
+    const w = (size / total) * 100;
+    g.appendChild(el("div", { class: "seg", style: `left:${x}%;width:${w}%;background:${color}`, title: label }, w > 6 ? label : ""));
+    x += w;
+  }
+  g.appendChild(el("div", { class: "goal", style: `left:${Math.min(100, (target / total) * 100)}%` }));
+  return g;
+}
+function vizStage1() {
+  const files = fileByRel(), order = S.data.stage1.order, target = S.data.target;
+  const total = Math.max(target, S.data.stage1.secured, 1);
+  const segs = order.map((r, i) => [`${i + 1}. ${files.get(r).name}`, files.get(r).size, "var(--del)"]);
+  return el("div", {},
+    gauge(segs, target, total * 1.1),
+    el("div", {}, `중복 사본으로 ${fmt(S.data.stage1.secured)} 확보 · 목표 ${fmt(target)} (검은 선) · `,
+      S.data.need > 0 ? el("b", {}, `모자란 ${fmt(S.data.need)}는 2단계로`) : el("b", {}, "사본만으로 목표 달성 → 2단계 생략")),
+    order.length ? null : el("div", { class: "muted" }, "고를 중복 사본이 없습니다."));
+}
+
+const KEY_TEXT = { "손실 낮은 순": "삭제 손실이 작은 것부터", "큰 파일 순": "크기가 큰 것부터", "손실/크기 낮은 순": "크기에 비해 손실이 작은 것부터" };
+function vizStage2() {
+  const files = fileByRel();
+  if (S.data.need <= 0) return el("div", { class: "muted" }, "1단계에서 목표를 채워 2단계가 필요 없습니다. 지울 용량을 늘려 보세요.");
+  return el("div", {}, el("div", { style: "margin-bottom:8px" }, `채워야 할 용량: `, el("b", {}, fmt(S.data.need))),
+    el("div", { class: "viz" }, S.data.strategies.map(s => col(`${s.name} — ${KEY_TEXT[s.name] || ""}`,
+      ...(s.stage2_order.length ? s.stage2_order.map((r, i) => {
+        const f = files.get(r);
+        return item(el("b", {}, `${i + 1}. `), r, el("br"), el("span", { class: "muted" }, `${fmt(f.size)} · 손실 ${f.loss.toFixed(2)}`));
+      }) : [item("고를 것 없음")]),
+      item(el("b", {}, `합: ${fmt(s.secured)}, 손실 ${s.loss.toFixed(2)}`))))));
+}
+
+function vizEvaluate() {
+  const t = el("table", {}, el("tr", {}, el("th", {}, "전략"), el("th", {}, "① 목표 확보"), el("th", { class: "num" }, "② 손실 합"),
+    el("th", { class: "num" }, "③ 초과량"), el("th", { class: "num" }, "④ 파일 수")));
+  for (const s of S.data.strategies)
+    t.appendChild(el("tr", { class: s.name === S.data.best ? "best" : "" }, el("td", {}, s.name, s.name === S.data.best ? " ◀ 추천" : ""),
+      el("td", {}, s.reached ? "예" : "아니오"), el("td", { class: "num" }, s.loss.toFixed(2)),
+      el("td", { class: "num" }, fmt(s.excess)), el("td", { class: "num" }, s.count)));
+  const ex = S.data.exhaustive;
+  const exText = ex.status === "done" ? (ex.same_as_best ? `완전탐색(최적)도 손실 ${ex.loss.toFixed(2)} — 추천 전략이 최적과 같습니다.`
+      : `완전탐색(최적)은 손실 ${ex.loss.toFixed(2)} — 추천 전략이 최적보다 나쁩니다.`)
+    : ex.status === "button" ? "완전탐색은 아래 '완전탐색 실행' 버튼으로 돌릴 수 있습니다." : `후보 ${ex.n}개라 완전탐색은 생략합니다.`;
+  return el("div", {}, t, el("p", {}, el("b", {}, exText)));
+}
+
+// ---------- 내 폴더 불러오기: 고른 폴더를 브라우저 안 가상 폴더로 복사해 분석 (원본은 그대로) ----------
+document.getElementById("btn-upload").addEventListener("click", () => {
+  alert("테스트용 폴더를 고르세요.\n파일은 이 브라우저 안에만 복사되고, 원본은 바뀌지 않습니다.\n(최대 200MB, 파일 2,000개)");
+  document.getElementById("folder-input").click();
+});
+document.getElementById("folder-input").addEventListener("change", async e => {
+  const picked = [...e.target.files].map(f => ({ file: f, rel: f.webkitRelativePath || f.name }));
+  e.target.value = "";
+  await loadFolder(picked);
+});
+document.getElementById("btn-demo").addEventListener("click", () => {
+  try { loadDemo(); } catch (err) { document.getElementById("target-err").textContent = err.message; }
+});
+
+async function loadFolder(picked) {
+  const err = document.getElementById("target-err"), overlay = document.getElementById("loading"),
+        msg = document.getElementById("loading-msg");
+  if (!picked.length) { err.textContent = "분석할 파일이 없습니다. (빈 폴더)"; return; }
+  const total = picked.reduce((a, p) => a + p.file.size, 0);
+  const tooBig = S.web.check_upload(total, picked.length);
+  if (tooBig) { err.textContent = tooBig; return; }
+  overlay.classList.remove("hidden");
+  try {
+    const base = `/upload/${++S.uploads}`;   // 매번 새 가상 폴더에 복사 (이전 것을 지우지 않음)
+    let i = 0;
+    for (const { file, rel } of picked) {
+      msg.textContent = `불러오는 중 ${++i}/${picked.length}…`;
+      const path = `${base}/${rel}`;
+      S.py.FS.mkdirTree(path.slice(0, path.lastIndexOf("/")));
+      S.py.FS.writeFile(path, new Uint8Array(await file.arrayBuffer()));
+      S.py.FS.utime(path, file.lastModified, file.lastModified);  // 브라우저는 열람 시각을 주지 않아 수정 시각과 같게
+    }
+    const top = picked[0].rel.split("/")[0];
+    call("load_folder", `${base}/${top}`, Date.now() / 1000);
+    document.getElementById("folder-label").textContent = `폴더: ${top} (브라우저 안 복사본)`;
+    S.selected = null; S.strategy = null;
+    document.querySelector("input[name=simmode][value=auto]").checked = true;
+    recompute();
+  } catch (e2) {
+    err.textContent = "불러오지 못했습니다: " + e2.message + " (이전 결과를 그대로 보여 줍니다)";
+  } finally {
+    overlay.classList.add("hidden");
+  }
+}
+
+boot();
+</script>
+</body>
+</html>
