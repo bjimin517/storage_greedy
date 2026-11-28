@@ -32,3 +32,8 @@ def test_never_worse_than_greedy_random():
 def test_too_many_files_rejected():
     with pytest.raises(ValueError):
         exhaustive([C(f"f{i}", 1, 1) for i in range(MAX_FILES + 1)], 1)
+
+
+def test_unreachable_target_picks_all_like_greedy():
+    cands = [C("a", 1, 5), C("b", 2, 1), C("c", 3, 9)]
+    assert [c.path for c in exhaustive(cands, 100)] == ["a", "b", "c"]

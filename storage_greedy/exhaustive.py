@@ -28,6 +28,10 @@ def exhaustive(stage2: list[Candidate], need: int, limit: int = MAX_FILES) -> li
         raise ValueError(f"완전탐색은 후보 {limit}개까지만 합니다 (지금 {n}개)")
     if need <= 0 or n == 0:
         return []
+    if sum(c.size for c in stage2) < need:
+        # 전부 골라도 목표에 못 미치면 그리디처럼 고를 수 있는 후보를 모두 고른다 (목표 확보 불가)
+        paths = {c.path for c in stage2}
+        return sorted((c for c in stage2 if c.requires <= paths), key=lambda c: c.path)
     index = {c.path: i for i, c in enumerate(stage2)}
     # 순서 조건: (대표의 비트, 먼저 골라야 하는 후보들의 비트 묶음)
     rules = []
