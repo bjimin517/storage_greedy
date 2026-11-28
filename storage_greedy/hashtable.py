@@ -121,3 +121,8 @@ class FileTable(HashTable):
     def largest(self, k: int) -> list[FileInfo]:
         """크기가 큰 파일 k개 (같으면 경로순)."""
         return sorted(self.values(), key=lambda f: (-f.size, f.path))[:k]
+
+    def by_category(self, category: str) -> list[FileInfo]:
+        """파일 종류 분류(예: '사진')가 같은 파일들을 경로순으로 돌려준다."""
+        from storage_greedy.importance import category_of  # 순환 import를 피하려고 여기서 가져온다
+        return sorted((f for f in self.values() if category_of(f.ext) == category), key=lambda f: f.path)
