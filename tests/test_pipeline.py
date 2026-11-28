@@ -84,3 +84,19 @@ def test_dup_keep_photo_can_be_similar_rep(tmp_path):
     rep = next(c for c in a.stage2 if c.path.endswith("Pictures/big.png"))
     assert {os.path.basename(p) for p in rep.requires} == {"small.png"}
     assert {"유사 사진 묶음의 대표", "마지막 남은 사본"} <= set(rep.reasons)
+
+
+def test_prepare_reused_for_two_targets(tmp_path):
+    from storage_greedy.pipeline import prepare
+    from storage_greedy.select import run_strategies
+    build(tmp_path, [Spec("a.tmp", size=3000), Spec("b.tmp", size=1000)])
+    p = prepare(str(tmp_path), [], now=NOW)
+    assert [run_strategies(p.stage1, p.stage2, t)[0].count for t in (500, 3500)] == [1, 2]
+    assert analyze(str(tmp_path), 3500, [], now=NOW).best.count == 2
+
+
+def test_prepare_marks_simulated(tmp_path):
+    from storage_greedy.pipeline import prepare
+    build(tmp_path, [Spec("a", b"k" * 20), Spec("b", b"k" * 20)])
+    p = prepare(str(tmp_path), [], now=NOW, simulate_change=(str(tmp_path / "b"),))
+    assert p.simulated == {os.path.realpath(tmp_path / "b")} and len(p.changed) == 1
