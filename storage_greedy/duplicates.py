@@ -63,8 +63,8 @@ def find_duplicates(files: FileTable, imp: Callable[[str], float],
     # 2. 크기가 같은 파일이 둘 이상일 때만 내용 해시를 비교
     for size in sorted(by_size):
         same_size = sorted(by_size[size], key=lambda f: f.path)
-        if len(same_size) < 2:
-            continue
+        if len(same_size) < 2 and same_size[0].path not in simulate_change:
+            continue  # 크기가 유일하면 중복일 수 없다 (시연 대상은 매번 검사해 변경을 보여 준다)
         by_hash: dict[str, list[FileInfo]] = {}
         for info in same_size:
             hash_fn = _simulated_hash if info.path in simulate_change else fileio.sha256_file
