@@ -11,6 +11,7 @@ DAY = 86400
 DEMO_TARGET_HINT = 2 * 1024**2  # 처음 보여 줄 목표 용량: 2MB
 
 # (상대 경로, 크기, 경과 일수, 내용 묶음 이름) — 묶음 이름이 같으면 내용이 같다(중복)
+# 경과 일수는 최근성 구간 경계(7·30·90·180·365일)에 걸치지 않게 정한다 (시각 오차로 점수가 바뀌지 않도록).
 _FILES = [
     ("Documents/보고서.pdf", 300_000, 20, "report"),
     ("Downloads/보고서.pdf", 300_000, 20, "report"),
@@ -18,7 +19,7 @@ _FILES = [
     ("Documents/중요/계약서.docx", 500_000, 10, None),
     ("Downloads/setup.dmg", 1_500_000, 400, None),
     ("Downloads/old.zip", 800_000, 200, None),
-    ("Downloads/잠김.bin", 800_000, 30, None),          # old.zip과 크기가 같아 해시를 계산하려다 읽기 실패
+    ("Downloads/잠김.bin", 800_000, 25, None),          # old.zip과 크기가 같아 해시를 계산하려다 읽기 실패
     ("Music/노래.mp3", 400_000, 60, None),
     (".cache/thumb.tmp", 200_000, 5, None),
     ('Desktop/<b>&"메모".txt', 3_000, 1, None),
@@ -70,7 +71,7 @@ def _write_photos(root: str, now: float) -> None:
     draw.rectangle([80, 420, 720, 760], fill=(70, 120, 80))      # 들판
     draw.ellipse([520, 90, 700, 270], fill=(240, 190, 60))       # 해
     draw.polygon([(120, 420), (330, 160), (540, 420)], fill=(110, 110, 140))  # 산
-    for rel, size, age in [("Pictures/사진.png", 800, 15), ("Downloads/사진_작게.png", 200, 90)]:
+    for rel, size, age in [("Pictures/사진.png", 800, 15), ("Downloads/사진_작게.png", 200, 85)]:
         path = os.path.join(root, rel)
         os.makedirs(os.path.dirname(path), exist_ok=True)
         (img if size == 800 else img.crop((10, 10, 790, 790)).resize((size, size))).save(path)

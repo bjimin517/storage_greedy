@@ -38,3 +38,9 @@ def test_simulation_repeats_on_every_prepare(demo):
 def test_demo_can_be_made_twice(demo):
     again = make_demo(demo.root, NOW)
     assert again.root == demo.root
+
+
+def test_demo_scores_do_not_sit_on_recency_boundaries(demo):
+    later = prepare(demo.root, demo.protect, now=NOW + 120, simulate_change=())
+    first = prepare(demo.root, demo.protect, now=NOW - 120, simulate_change=())
+    assert {p: i.r for p, i in first.imp.items()} == {p: i.r for p, i in later.imp.items()}
