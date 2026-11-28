@@ -47,3 +47,40 @@ def test_unreadable_photo_reported_as_permission(tmp_path):
         os.chmod(tmp_path / "p.jpg", 0o644)
     assert [(os.path.basename(i.path), i.reason) for i in a.issues] == [("p.jpg", "권한 없음")]
     assert a.best.chosen == []
+
+
+def _gradient(path, w=64, h=64):
+    from PIL import Image
+    path.parent.mkdir(parents=True, exist_ok=True)
+    img = Image.new("L", (w, h))
+    img.putdata([x * 4 for y in range(h) for x in range(w)])
+    img.save(path)
+
+
+def test_photo_changed_during_fingerprint_is_excluded(tmp_path, monkeypatch):
+    from storage_greedy import similar
+    _gradient(tmp_path / "a.png")
+    real = similar._fingerprint
+
+    def touch_then_read(path):
+        with open(path, "ab") as f:
+            f.write(b"\0")
+        return real(path)
+
+    monkeypatch.setattr(similar, "_fingerprint", touch_then_read)
+    a = analyze(str(tmp_path), 10**9, [], now=NOW)
+    assert [os.path.basename(c.path) for c in a.changed] == ["a.png"]
+    assert all(not c.path.endswith("a.png") for s in a.selections for c in s.chosen)
+
+
+def test_dup_keep_photo_can_be_similar_rep(tmp_path):
+    import shutil
+    _gradient(tmp_path / "Pictures" / "big.png", 128, 128)
+    (tmp_path / "Downloads").mkdir()
+    shutil.copyfile(tmp_path / "Pictures" / "big.png", tmp_path / "Downloads" / "big.png")
+    _gradient(tmp_path / "small.png", 32, 32)
+    a = analyze(str(tmp_path), 10**9, [], now=NOW)
+    assert [os.path.relpath(c.path, tmp_path) for c in a.stage1] == ["Downloads/big.png"]
+    rep = next(c for c in a.stage2 if c.path.endswith("Pictures/big.png"))
+    assert {os.path.basename(p) for p in rep.requires} == {"small.png"}
+    assert {"유사 사진 묶음의 대표", "마지막 남은 사본"} <= set(rep.reasons)
