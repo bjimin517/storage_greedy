@@ -19,7 +19,7 @@ _PALETTE = ["#4e79a7", "#f28e2b", "#59a14f", "#e15759", "#76b7b2", "#edc948", "#
 def treemap_rects(root: Node, x: float, y: float, w: float, h: float) -> list[tuple[Node, float, float, float, float]]:
     """slice-and-dice 트리맵: 깊이가 짝수면 가로로, 홀수면 세로로 크기 비율대로 나눈다.
 
-    (노드, x, y, 너비, 높이) 목록을 돌려준다. 1px보다 작은 칸은 더 나누지 않는다.
+    (노드, x, y, 너비, 높이) 목록을 돌려준다. 너비나 높이가 1px보다 작은 칸은 넣지 않는다.
     """
     rects = []
     stack = [(root, x, y, w, h, 0)]
@@ -33,10 +33,13 @@ def treemap_rects(root: Node, x: float, y: float, w: float, h: float) -> list[tu
         for child in children:
             share = child.size / node.size
             if depth % 2 == 0:
-                stack.append((child, nx + offset * nw, ny, share * nw, nh, depth + 1))
+                cx, cy, cw, ch = nx + offset * nw, ny, share * nw, nh
             else:
-                stack.append((child, nx, ny + offset * nh, nw, share * nh, depth + 1))
+                cx, cy, cw, ch = nx, ny + offset * nh, nw, share * nh
             offset += share
+            if cw < 1 or ch < 1:
+                continue  # 1px보다 좁은 칸은 그리지 않는다 (파일이 아주 많을 때 HTML이 커지지 않게)
+            stack.append((child, cx, cy, cw, ch, depth + 1))
     return rects
 
 

@@ -26,3 +26,13 @@ def test_html_escapes_and_has_svg(tmp_path):
     build(tmp_path, [Spec("<b>.txt", size=100)])
     html = build_html(analyze(str(tmp_path), 50, [], now=NOW))
     assert "<svg" in html and "&lt;b&gt;.txt" in html and "<b>.txt" not in html
+
+
+def test_treemap_skips_subpixel_cells():
+    root = Node("r", "/r", True)
+    add_child(root, Node("big", "/r/big", False, size=10**7))
+    for i in range(20000):
+        add_child(root, Node(f"t{i}", f"/r/t{i}", False, size=1))
+    compute_sizes(root)
+    rects = treemap_rects(root, 0, 0, 960, 480)
+    assert len(rects) < 100 and any(n.name == "big" for n, *_ in rects)
