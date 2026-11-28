@@ -57,7 +57,10 @@ def _write(path: str, data: bytes, age_days: float, now: float) -> None:
 
 
 def _write_photos(root: str, now: float) -> None:
-    """같은 그림의 원본(800×800)과 축소본(200×200)을 만든다 (Pillow가 있을 때만)."""
+    """같은 그림의 원본(800×800)과, 가장자리를 조금 잘라 줄인 사본(200×200)을 만든다 (Pillow가 있을 때만).
+
+    살짝 잘라서 지문 거리가 0이 아닌 작은 값이 되게 한다 (발표 화면에서 다른 비트가 보이도록).
+    """
     try:
         from PIL import Image, ImageDraw
     except ImportError:
@@ -70,7 +73,7 @@ def _write_photos(root: str, now: float) -> None:
     for rel, size, age in [("Pictures/사진.png", 800, 15), ("Downloads/사진_작게.png", 200, 90)]:
         path = os.path.join(root, rel)
         os.makedirs(os.path.dirname(path), exist_ok=True)
-        (img if size == 800 else img.resize((size, size))).save(path)
+        (img if size == 800 else img.crop((10, 10, 790, 790)).resize((size, size))).save(path)
         t = int((now - age * DAY) * 1e9)
         os.utime(path, ns=(t, t))
 
