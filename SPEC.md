@@ -16,7 +16,9 @@
 
 - 입력: 스캔할 루트 폴더, 목표 확보 용량, 사용자가 보호 지정한 파일·폴더 목록, 유사 사진 처리 모드(`auto` / `review`, 기본 `auto`, 3.4절)
 - 입력 방식 (결정 18): 명령줄 인자(argparse)로 받고, 루트 폴더나 목표 용량이 빠지면 대화형(`input()`)으로 묻는다.
-  - 예: `python main.py <루트> --target 5GB --protect <경로>... --similar auto --depth 3 --json out.json --html report.html` (`--depth`는 `all`도 가능)
+  - 예: `python main.py <루트> --target 5GB --protect <경로> --protect <경로> --similar auto --depth 3 --json out.json --html report.html` (`--depth`는 `all`도 가능)
+  - `--protect`는 경로 하나씩 받고 여러 개면 반복한다. 한 번에 여러 개를 받으면 뒤에 쓴 루트 폴더까지 보호 경로로 들어가 전부 보호되는 문제가 있었다.
+  - 대화형으로 입력한 경로는 감싼 따옴표, 터미널에 끌어다 놓을 때 생기는 `\ ` 이스케이프, `~`를 정리한다.
   - "5GB" 같은 용량 문자열 해석은 직접 구현한다.
 - 출력:
   - 폴더 트리 구조와 폴더별 전체 용량
