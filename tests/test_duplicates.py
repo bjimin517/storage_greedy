@@ -66,3 +66,15 @@ def test_copy_knows_which_file_is_kept(tmp_path):
                           Spec("p/b", b"z" * 9), Spec("q/b", b"z" * 9)], protect=[str(tmp_path / "p")])
     kept = {os.path.relpath(c, tmp_path): os.path.relpath(k, tmp_path) for c, k in d.kept_of.items()}
     assert kept == {"Downloads/a.txt": "Documents/a.txt", "q/b": "p/b"}
+
+
+def test_hashes_kept(tmp_path):
+    _, d = run(tmp_path, [Spec("a", b"q" * 10), Spec("b", b"q" * 10)])
+    assert len(set(d.hashes.values())) == 1 and len(d.hashes) == 2
+
+
+def test_simulated_change_is_detected_for_real(tmp_path):
+    build(tmp_path, [Spec("a", b"k" * 20), Spec("b", b"k" * 20)])
+    r = scan(str(tmp_path), [])
+    d = find_duplicates(r.files, lambda p: 50.0, simulate_change=frozenset({str(tmp_path / "b")}))
+    assert [(os.path.basename(c.path), c.what) for c in d.changed] == [("b", "크기, 수정 시각")]

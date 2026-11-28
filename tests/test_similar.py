@@ -52,3 +52,9 @@ def test_resized_copy_grouped_with_original_as_rep(tmp_path):
     res = find_similar(scan(str(tmp_path), []).files, lambda p: 50.0, exclude=set())
     assert [(os.path.basename(g.rep), [os.path.basename(m) for m, _ in g.members]) for g in res.groups] == \
            [("big.png", ["small.png"])]
+
+
+def test_similar_hashes_kept(tmp_path):
+    gradient(tmp_path / "g.png")
+    res = find_similar(scan(str(tmp_path), []).files, lambda p: 50.0, exclude=set())
+    assert list(res.hashes.values()) == [0]

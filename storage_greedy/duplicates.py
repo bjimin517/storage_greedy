@@ -1,4 +1,5 @@
 """중복 파일 탐지 (SPEC 3.3): 크기로 묶고 → 같은 크기끼리 내용 해시 비교 → 남길 파일 결정."""
+import os
 from dataclasses import dataclass, field
 from typing import Callable
 
@@ -25,6 +26,7 @@ class DupResult:
     changed: list[Changed] = field(default_factory=list)
     issues: list[ScanIssue] = field(default_factory=list)
     kept_of: dict[str, str] = field(default_factory=dict)  # 사본 경로 → 같은 내용으로 남는 파일 경로
+    hashes: dict[str, str] = field(default_factory=dict)   # 해시를 계산한 파일 경로 → SHA-256
 
 
 def _recent(info: FileInfo) -> float:
@@ -32,8 +34,24 @@ def _recent(info: FileInfo) -> float:
     return max(info.mtime, info.atime)
 
 
-def find_duplicates(files: FileTable, imp: Callable[[str], float]) -> DupResult:
-    """중복 그룹을 찾고 그룹마다 남길 파일과 사본을 정한다. 크기 0인 파일은 보지 않는다."""
+def _simulated_hash(path: str) -> str:
+    """시연용: 해시를 계산하는 도중 파일이 바뀐 상황을 만든다 (1바이트 덧붙이고 수정 시각을 1초 뒤로).
+
+    판정은 fileio.checked가 실제 크기·수정 시각 변화를 보고 한다. 바뀌는 계기만 인위적이다.
+    """
+    with open(path, "ab") as f:
+        f.write(b"\0")
+    st = os.stat(path)
+    os.utime(path, ns=(st.st_atime_ns, st.st_mtime_ns + 1_000_000_000))
+    return fileio.sha256_file(path)
+
+
+def find_duplicates(files: FileTable, imp: Callable[[str], float],
+                    simulate_change: frozenset[str] = frozenset()) -> DupResult:
+    """중복 그룹을 찾고 그룹마다 남길 파일과 사본을 정한다. 크기 0인 파일은 보지 않는다.
+
+    simulate_change에 든 경로는 해시 계산 중 바뀐 것처럼 만들어 '검사 중 변경'을 시연한다.
+    """
     result = DupResult()
 
     # 1. 크기별로 묶기
@@ -49,14 +67,16 @@ def find_duplicates(files: FileTable, imp: Callable[[str], float]) -> DupResult:
             continue
         by_hash: dict[str, list[FileInfo]] = {}
         for info in same_size:
+            hash_fn = _simulated_hash if info.path in simulate_change else fileio.sha256_file
             try:
-                digest = fileio.checked(info.path, fileio.sha256_file)
+                digest = fileio.checked(info.path, hash_fn)
             except fileio.ChangedDuringCheck as error:
                 result.changed.append(Changed(info.path, error.what))
                 continue
             except OSError as error:
                 result.issues.append(ScanIssue(info.path, reason_of(error)))
                 continue
+            result.hashes[info.path] = digest
             by_hash.setdefault(digest, []).append(info)
 
         # 3. 해시가 같은 파일들이 중복 그룹

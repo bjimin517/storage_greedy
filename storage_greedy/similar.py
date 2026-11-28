@@ -38,6 +38,7 @@ class SimilarResult:
     changed: list[Changed] = field(default_factory=list)
     failed: list[ScanIssue] = field(default_factory=list)
     skipped: bool = False
+    hashes: dict[str, int] = field(default_factory=dict)  # 지문을 만든 사진 경로 → dHash
 
 
 def dhash(path: str) -> int:
@@ -128,5 +129,6 @@ def find_similar(files: FileTable, imp: Callable[[str], float], exclude: set[str
         info = files.get(path)
         return (not info.protected, -pixels[path], -imp(path), -max(info.mtime, info.atime), path)
 
+    result.hashes = hashes
     result.groups = group_similar(list(hashes), hashes, priority, T)
     return result
