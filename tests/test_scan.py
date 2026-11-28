@@ -42,3 +42,29 @@ def test_permission_issue(tmp_path):
     finally:
         os.chmod(tmp_path / "locked", 0o755)
     assert [(os.path.basename(i.path), i.reason) for i in r.issues] == [("locked", "권한 없음")]
+
+
+def test_protect_matches_despite_unicode_form(tmp_path):
+    import unicodedata
+    nfd = unicodedata.normalize("NFD", "가족사진")
+    build(tmp_path, [Spec(f"{nfd}/a.mov", size=5), Spec("b.mov", size=5)])
+    typed = str(tmp_path / unicodedata.normalize("NFC", "가족사진"))
+    if not os.path.exists(typed):
+        pytest.skip("이 파일 시스템은 정규화 형식을 구분함")
+    r = scan(str(tmp_path), [typed])
+    assert [os.path.basename(f.path) for f in r.files.values() if f.protected] == ["a.mov"]
+
+
+def test_protect_matches_despite_case(tmp_path):
+    build(tmp_path, [Spec("Work/b.mov", size=5)])
+    typed = str(tmp_path / "work")
+    if not os.path.exists(typed):
+        pytest.skip("대소문자를 구분하는 파일 시스템")
+    r = scan(str(tmp_path), [typed])
+    assert all(f.protected for f in r.files.values())
+
+
+def test_protect_ancestor_of_root_protects_everything(tmp_path):
+    build(tmp_path, [Spec("sub/a.txt", size=3)])
+    r = scan(str(tmp_path / "sub"), [str(tmp_path)])
+    assert all(f.protected for f in r.files.values()) and r.unmatched_protect == []

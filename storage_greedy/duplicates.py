@@ -4,7 +4,7 @@ from typing import Callable
 
 from storage_greedy import fileio
 from storage_greedy.hashtable import FileInfo, FileTable
-from storage_greedy.scan import ScanIssue
+from storage_greedy.scan import ScanIssue, reason_of
 
 
 @dataclass
@@ -54,8 +54,7 @@ def find_duplicates(files: FileTable, imp: Callable[[str], float]) -> DupResult:
                 result.changed.append(Changed(info.path, error.what))
                 continue
             except OSError as error:
-                reason = "권한 없음" if isinstance(error, PermissionError) else "읽기 오류"
-                result.issues.append(ScanIssue(info.path, reason))
+                result.issues.append(ScanIssue(info.path, reason_of(error)))
                 continue
             by_hash.setdefault(digest, []).append(info)
 

@@ -48,10 +48,14 @@ def analyze(root: str, target: int, protect: list[str], mode: str = "auto",
     root_path = scanned.root.path
     imp = {f.path: importance(f, root_path, now) for f in scanned.files.values()}
     dup = find_duplicates(scanned.files, lambda p: imp[p].total)
+    unreadable = {i.path for i in dup.issues}
     changed_paths = {c.path for c in dup.changed}
-    sim = find_similar(scanned.files, lambda p: imp[p].total, dup.copies | changed_paths, T)
+    sim = find_similar(scanned.files, lambda p: imp[p].total, dup.copies | changed_paths | unreadable, T)
     changed = dup.changed + sim.changed
-    excluded = {c.path for c in changed}
+    # 검사 중 바뀐 파일과 읽을 수 없는 파일은 모든 후보에서 뺀다 (결정 24, 28).
+    # 이미지로 해석만 안 되는 파일('지문 계산 실패')은 일반 후보로 남는다.
+    unreadable |= {i.path for i in sim.failed if i.reason != "지문 계산 실패"}
+    excluded = {c.path for c in changed} | unreadable
     stage1, stage2 = build_candidates(scanned.files, imp, dup, sim, mode, T, excluded)
     selections = run_strategies(stage1, stage2, target)
 
@@ -60,6 +64,8 @@ def analyze(root: str, target: int, protect: list[str], mode: str = "auto",
         warnings.append("Pillow가 설치되어 있지 않아 유사 사진 탐지를 건너뛰었습니다.")
     for p in scanned.missing_protect:
         warnings.append(f"보호 경로가 존재하지 않습니다: {p}")
+    for p in scanned.unmatched_protect:
+        warnings.append(f"보호 경로가 스캔 폴더 안에 없습니다: {p}")
     issues = scanned.issues + dup.issues + sim.failed
     if scanned.issues:
         warnings.append("읽지 못한 항목이 있어 폴더 용량이 실제보다 작게 계산됐을 수 있습니다.")

@@ -3,6 +3,7 @@
 T: 파일 종류 점수, R: 최근성 점수(수정·열람 중 높은 값), L: 저장 위치 점수. 모두 10~100점.
 """
 import os
+import unicodedata
 from dataclasses import dataclass
 
 from storage_greedy.hashtable import FileInfo
@@ -63,7 +64,7 @@ def location_score(path: str, root: str) -> int:
     if relative_dir != ".":
         names += relative_dir.split(os.sep)
     for name in reversed(names):
-        score = _LOCATION_BY_NAME.get(name.lower())
+        score = _LOCATION_BY_NAME.get(unicodedata.normalize("NFC", name).lower())  # macOS는 한글을 NFD로 저장
         if score is not None:
             return score
     return 50

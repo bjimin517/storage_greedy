@@ -31,6 +31,7 @@ class ScanResult:
     files: FileTable
     issues: list[ScanIssue] = field(default_factory=list)
     missing_protect: list[str] = field(default_factory=list)
+    unmatched_protect: list[str] = field(default_factory=list)
 
 
 def is_excluded(name: str) -> bool:
@@ -40,7 +41,7 @@ def is_excluded(name: str) -> bool:
     return name.startswith(".") or name in EXCLUDED_NAMES
 
 
-def _reason(error: OSError) -> str:
+def reason_of(error: OSError) -> str:
     """OS 오류를 사용자에게 보여 줄 이유로 바꾼다."""
     if isinstance(error, PermissionError):
         return "권한 없음"
@@ -49,33 +50,52 @@ def _reason(error: OSError) -> str:
     return "읽기 오류"
 
 
-def _is_protected(path: str, protect: list[str]) -> bool:
-    """path가 보호 경로와 같거나 그 아래에 있는지."""
-    return any(path == p or path.startswith(p.rstrip(os.sep) + os.sep) for p in protect)
+def _identity(st: os.stat_result) -> tuple[int, int]:
+    """파일 시스템 안에서 항목을 하나로 가리키는 (장치 번호, inode 번호)."""
+    return st.st_dev, st.st_ino
 
 
 def scan(root: str, protect: list[str]) -> ScanResult:
     """root 아래를 스캔한다. 심볼릭 링크는 따라가지 않고, 읽기 오류는 건너뛰고 기록한다."""
     root_path = os.path.realpath(root)
-    protect_paths: list[str] = []
+    # 보호 경로는 문자열이 아니라 (장치, inode)로 찾는다. 대소문자나 한글 NFC/NFD 표기가 달라도
+    # 같은 폴더·파일이면 같은 번호라서, 입력한 표기와 디스크에 저장된 표기가 달라도 보호된다.
+    protect_ids: dict[tuple[int, int], str] = {}
     missing: list[str] = []
     for p in protect:
-        full = os.path.realpath(p)
-        if os.path.exists(full):
-            protect_paths.append(full)
-        else:
+        try:
+            protect_ids[_identity(os.stat(p, follow_symlinks=True))] = p
+        except OSError:
             missing.append(p)
+    matched: set[tuple[int, int]] = set()
+
+    def is_protected(st: os.stat_result, parent_protected: bool) -> bool:
+        """부모가 보호되었거나 자신이 보호 목록에 있으면 보호."""
+        ident = _identity(st)
+        if ident in protect_ids:
+            matched.add(ident)
+            return True
+        return parent_protected
 
     root_node = Node(os.path.basename(root_path) or root_path, root_path, True)
     result = ScanResult(root_node, FileTable(), [], missing)
-    stack: list[Node] = [root_node]
+    # 루트 자신이나 루트를 감싸는 상위 폴더가 보호되어 있으면 전체가 보호된다 (위로 올라가며 확인)
+    root_protected = False
+    current = root_path
+    while True:
+        root_protected = is_protected(os.stat(current), root_protected)
+        parent = os.path.dirname(current)
+        if parent == current:
+            break
+        current = parent
+    stack: list[tuple[Node, bool]] = [(root_node, root_protected)]  # (폴더 노드, 보호 여부)
     while stack:
-        folder = stack.pop()
+        folder, folder_protected = stack.pop()
         try:
             with os.scandir(folder.path) as it:
                 entries = sorted(it, key=lambda e: e.name)
         except OSError as error:
-            result.issues.append(ScanIssue(folder.path, _reason(error)))
+            result.issues.append(ScanIssue(folder.path, reason_of(error)))
             if folder.parent is not None:
                 folder.parent.children.remove(folder)
             continue
@@ -85,18 +105,19 @@ def scan(root: str, protect: list[str]) -> ScanResult:
             try:
                 if entry.is_symlink():
                     continue
+                st = entry.stat(follow_symlinks=False)
+                protected = is_protected(st, folder_protected)
                 if entry.is_dir(follow_symlinks=False):
                     child = Node(entry.name, entry.path, True)
                     add_child(folder, child)
-                    stack.append(child)
+                    stack.append((child, protected))
                     continue
-                st = entry.stat(follow_symlinks=False)
             except OSError as error:
-                result.issues.append(ScanIssue(entry.path, _reason(error)))
+                result.issues.append(ScanIssue(entry.path, reason_of(error)))
                 continue
             add_child(folder, Node(entry.name, entry.path, False, st.st_size))
             ext = os.path.splitext(entry.name)[1].lower()
-            result.files.add(FileInfo(entry.path, st.st_size, ext, st.st_mtime, st.st_atime,
-                                      _is_protected(entry.path, protect_paths)))
+            result.files.add(FileInfo(entry.path, st.st_size, ext, st.st_mtime, st.st_atime, protected))
+    result.unmatched_protect = [p for ident, p in protect_ids.items() if ident not in matched]
     compute_sizes(root_node)
     return result

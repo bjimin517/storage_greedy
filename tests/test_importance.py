@@ -48,3 +48,10 @@ def test_importance_and_category(tmp_path):
     ft.add(info)
     ft.add(FileInfo(f"{root}/b.dmg", 1, ".dmg", 0, 0, False))
     assert [f.path for f in ft.by_category("사진")] == [info.path]
+
+
+def test_location_matches_nfd_korean_folder(tmp_path):
+    import unicodedata
+    root = str(tmp_path)
+    folder = unicodedata.normalize("NFD", "사진")
+    assert location_score(f"{root}/{folder}/a.jpg", root) == 100

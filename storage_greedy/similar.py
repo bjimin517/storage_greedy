@@ -10,7 +10,7 @@ from storage_greedy import fileio
 from storage_greedy.duplicates import Changed
 from storage_greedy.hashtable import FileInfo, FileTable
 from storage_greedy.importance import category_of
-from storage_greedy.scan import ScanIssue
+from storage_greedy.scan import ScanIssue, reason_of
 
 try:
     from PIL import Image
@@ -116,7 +116,11 @@ def find_similar(files: FileTable, imp: Callable[[str], float], exclude: set[str
             hashes[info.path], pixels[info.path] = fileio.checked(info.path, _fingerprint)
         except fileio.ChangedDuringCheck as error:
             result.changed.append(Changed(info.path, error.what))
+        except (PermissionError, FileNotFoundError) as error:
+            # 파일 자체를 읽을 수 없음: 삭제 후보에서도 뺀다 (결정 24)
+            result.failed.append(ScanIssue(info.path, reason_of(error)))
         except (OSError, ValueError, Image.DecompressionBombError):
+            # 파일은 읽히지만 이미지로 해석할 수 없음: 유사 판정에서만 빠지고 일반 후보로는 남는다
             result.failed.append(ScanIssue(info.path, "지문 계산 실패"))
 
     def priority(path: str) -> tuple:

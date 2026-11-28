@@ -48,3 +48,11 @@ def test_long_keys_are_fast():
         t.put(k, 1)
     assert all(t.get(k) == 1 for k in keys)
     assert time.perf_counter() - start < 2.0
+
+
+def test_photo_like_paths_spread_over_buckets():
+    t = HashTable()
+    for i in range(20000):
+        t.put(f"/Users/me/Pictures/2024/IMG_{i:05d}.JPG", i)
+    longest = max(len(b) for b in t._buckets)
+    assert longest <= 12
