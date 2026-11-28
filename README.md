@@ -4,6 +4,10 @@
 
 ## 1. 시각화 페이지로 보기 (설치 필요 없음, Windows·Mac 모두)
 
+**바로 열기: https://bjimin517.github.io/storage_greedy/** (Chrome·Edge 권장, 처음 열 때 몇 초 걸림)
+
+파일로 받아서 열고 싶다면:
+
 1. 저장소의 [`app/storage_greedy_app.html`](app/storage_greedy_app.html) 파일을 내려받습니다.
    GitHub에서 파일을 연 뒤 오른쪽 위의 **Download raw file** 버튼을 누르면 됩니다.
 2. 내려받은 파일을 **더블클릭**해 Chrome이나 Edge로 엽니다.
