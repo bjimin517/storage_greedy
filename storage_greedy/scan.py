@@ -24,6 +24,15 @@ class ScanIssue:
 
 
 @dataclass
+class ExcludedEntry:
+    """분석 제외 규칙으로 건너뛴 항목 (크기는 재지 않는다)."""
+
+    path: str
+    parent: str
+    is_dir: bool
+
+
+@dataclass
 class ScanResult:
     """스캔 결과: 트리 루트, 파일 해시 테이블, 읽지 못한 항목, 존재하지 않는 보호 경로."""
 
@@ -32,6 +41,7 @@ class ScanResult:
     issues: list[ScanIssue] = field(default_factory=list)
     missing_protect: list[str] = field(default_factory=list)
     unmatched_protect: list[str] = field(default_factory=list)
+    excluded: list[ExcludedEntry] = field(default_factory=list)
 
 
 def is_excluded(name: str) -> bool:
@@ -101,6 +111,7 @@ def scan(root: str, protect: list[str]) -> ScanResult:
             continue
         for entry in entries:
             if is_excluded(entry.name):
+                result.excluded.append(ExcludedEntry(entry.path, folder.path, entry.is_dir(follow_symlinks=False)))
                 continue
             try:
                 if entry.is_symlink():

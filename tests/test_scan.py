@@ -68,3 +68,11 @@ def test_protect_ancestor_of_root_protects_everything(tmp_path):
     build(tmp_path, [Spec("sub/a.txt", size=3)])
     r = scan(str(tmp_path / "sub"), [str(tmp_path)])
     assert all(f.protected for f in r.files.values()) and r.unmatched_protect == []
+
+
+def test_excluded_entries_recorded(tmp_path):
+    build(tmp_path, [Spec("a.txt", size=1), Spec(".hidden/x.txt", size=1), Spec("sub/.DS_Store", size=1)])
+    r = scan(str(tmp_path), [])
+    got = sorted((os.path.relpath(e.path, tmp_path), os.path.relpath(e.parent, tmp_path), e.is_dir) for e in r.excluded)
+    assert got == [(".hidden", ".", True), ("sub/.DS_Store", "sub", False)]
+    assert r.root.size == 1   # 크기에는 여전히 넣지 않음
