@@ -5,3 +5,4 @@ __pycache__/
 .superpowers/
 *.html
 out*.json
+.claude/launch.json
