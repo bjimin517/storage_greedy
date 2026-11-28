@@ -2,8 +2,9 @@
 
 - 버킷 배열의 각 칸은 [키, 값] 쌍의 리스트다(체이닝). 같은 칸에 키가 여럿 오면 리스트에 이어 붙인다.
 - 원소 수 / 버킷 수가 LOAD_FACTOR(0.75)를 넘으면 버킷 수를 2배로 늘리고 모든 원소를 다시 배치한다.
-- 문자열 해시는 직접 만든 다항식 해시를 쓴다. 파이썬 hash()는 실행마다 값이 달라
+- 문자열 해시는 다항식 해시를 쓴다. 파이썬 hash()는 실행마다 값이 달라
   순회 순서가 바뀌므로, 결과가 항상 같도록 하기 위해서다.
+- 각 원소는 [키, 값, 해시값]으로 저장해, 버킷을 늘릴 때 해시를 다시 계산하지 않는다.
 """
 from dataclasses import dataclass
 from typing import Any, Iterator
@@ -27,46 +28,49 @@ class HashTable:
         return len(self._buckets)
 
     def _hash(self, key: str) -> int:
-        """다항식 해시: h = h * 31 + 문자 코드 (큰 소수로 나눈 나머지)."""
-        h = 0
-        for ch in key:
-            h = (h * 31 + ord(ch)) % _MOD
-        return h
+        """다항식 해시: UTF-8 바이트 b0, b1, …, bn을 256진수 b0·256^n + … + bn으로 보고 큰 소수로 나눈 나머지.
 
-    def _index(self, key: str) -> int:
-        """키가 들어갈 버킷 번호."""
-        return self._hash(key) % self.capacity
+        h = h * 256 + b 를 바이트마다 반복한 것과 같은 값이다. 경로가 수만 자로 길어질 수 있어
+        한 글자씩 파이썬 반복문을 돌리는 대신 int.from_bytes로 한 번에 계산한다.
+        """
+        return int.from_bytes(key.encode("utf-8"), "big") % _MOD
 
     def put(self, key: str, value: Any) -> None:
         """키에 값을 저장한다. 이미 있으면 값을 바꾼다."""
-        bucket = self._buckets[self._index(key)]
-        for pair in bucket:
-            if pair[0] == key:
-                pair[1] = value
+        h = self._hash(key)
+        bucket = self._buckets[h % self.capacity]
+        for entry in bucket:
+            if entry[0] == key:
+                entry[1] = value
                 return
-        bucket.append([key, value])
+        bucket.append([key, value, h])
         self._size += 1
         if self._size / self.capacity > self.LOAD_FACTOR:
             self._resize(self.capacity * 2)
 
     def _resize(self, new_capacity: int) -> None:
-        """버킷 수를 바꾸고 모든 원소를 새 버킷에 다시 넣는다."""
+        """버킷 수를 바꾸고, 저장해 둔 해시값으로 모든 원소를 새 버킷에 다시 넣는다."""
         old = self._buckets
         self._buckets = [[] for _ in range(new_capacity)]
         for bucket in old:
-            for key, value in bucket:
-                self._buckets[self._index(key)].append([key, value])
+            for entry in bucket:
+                self._buckets[entry[2] % new_capacity].append(entry)
+
+    def _find(self, key: str) -> list[Any] | None:
+        """키의 [키, 값, 해시값] 항목을 찾는다. 없으면 None."""
+        for entry in self._buckets[self._hash(key) % self.capacity]:
+            if entry[0] == key:
+                return entry
+        return None
 
     def get(self, key: str, default: Any = None) -> Any:
         """키의 값을 돌려준다. 없으면 default."""
-        for k, v in self._buckets[self._index(key)]:
-            if k == key:
-                return v
-        return default
+        entry = self._find(key)
+        return default if entry is None else entry[1]
 
     def __contains__(self, key: str) -> bool:
         """키가 있는지 확인한다."""
-        return any(k == key for k, _ in self._buckets[self._index(key)])
+        return self._find(key) is not None
 
     def __len__(self) -> int:
         """저장된 원소 수."""
@@ -75,7 +79,7 @@ class HashTable:
     def items(self) -> Iterator[tuple[str, Any]]:
         """(키, 값)을 버킷 순서대로 돌려준다."""
         for bucket in self._buckets:
-            for key, value in bucket:
+            for key, value, _ in bucket:
                 yield key, value
 
     def keys(self) -> Iterator[str]:

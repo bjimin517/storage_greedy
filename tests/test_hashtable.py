@@ -37,3 +37,14 @@ def test_filetable_queries():
     ft.add(FileInfo("/r/c.txt", 9, ".txt", 0, 0, False))
     assert [f.path for f in ft.by_ext(".jpg")] == ["/r/a.JPG", "/r/b.jpg"]
     assert [f.path for f in ft.largest(2)] == ["/r/b.jpg", "/r/c.txt"]
+
+
+def test_long_keys_are_fast():
+    import time
+    keys = [("/x" * 10000) + str(i) for i in range(3000)]
+    start = time.perf_counter()
+    t = HashTable()
+    for k in keys:
+        t.put(k, 1)
+    assert all(t.get(k) == 1 for k in keys)
+    assert time.perf_counter() - start < 2.0
