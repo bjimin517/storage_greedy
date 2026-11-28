@@ -33,3 +33,8 @@ def test_simulation_repeats_on_every_prepare(demo):
     for _ in range(2):
         p = prepare(demo.root, demo.protect, now=NOW, simulate_change=tuple(demo.simulate_change))
         assert len(p.changed) == 1
+
+
+def test_demo_can_be_made_twice(demo):
+    again = make_demo(demo.root, NOW)
+    assert again.root == demo.root

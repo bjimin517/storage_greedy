@@ -48,6 +48,8 @@ def _content(key: str, size: int) -> bytes:
 def _write(path: str, data: bytes, age_days: float, now: float) -> None:
     """파일을 쓰고 수정·열람 시각을 now - age_days로 맞춘다."""
     os.makedirs(os.path.dirname(path), exist_ok=True)
+    if os.path.exists(path):
+        os.chmod(path, 0o644)  # 데모를 다시 만들 때 이전에 잠근 파일도 덮어쓸 수 있게
     with open(path, "wb") as f:
         f.write(data)
     t = int((now - age_days * DAY) * 1e9)
