@@ -26,6 +26,16 @@ def _pad(text: str, width: int) -> str:
     return text + " " * (width - _display_width(text))
 
 
+def reasons_text(a: Analysis, c) -> str:
+    """추천 이유 문자열. 중복 사본은 남는 파일을 함께 보여 준다."""
+    parts = []
+    for r in c.reasons:
+        if r == "중복 사본" and c.kept:
+            r = f"중복 사본 (남는 파일: {_rel(a, c.kept)})"
+        parts.append(r)
+    return ", ".join(parts)
+
+
 def _table(header: list[str], rows: list[list[str]]) -> list[str]:
     """' | '로 칸을 나눈 간단한 표 (한글 폭을 고려해 정렬)."""
     widths = [max(_display_width(str(r[i])) for r in [header] + rows) for i in range(len(header))]
@@ -41,7 +51,7 @@ def render_text(a: Analysis, depth: int | None) -> str:
 
     s = a.best
     out.append(f"[추천 삭제 목록] 전략: {s.name}")
-    rows = [[_rel(a, c.path), format_size(c.size), f"{c.importance:.2f}", f"{c.loss:.2f}", ", ".join(c.reasons)]
+    rows = [[_rel(a, c.path), format_size(c.size), f"{c.importance:.2f}", f"{c.loss:.2f}", reasons_text(a, c)]
             for c in s.chosen]
     out += _table(["경로", "크기", "중요도", "삭제 손실", "추천 이유"], rows) if rows else ["(추천할 파일 없음)"]
     out.append(f"예상 확보 용량 {format_size(s.secured)} / 목표 {format_size(a.target)}, 삭제 손실 합 {s.loss:.2f}")
@@ -82,7 +92,7 @@ def _selection_dict(s: Selection) -> dict:
     return {"strategy": s.name, "secured": s.secured, "loss": s.loss, "excess": s.excess,
             "count": s.count, "reached": s.reached,
             "items": [{"path": c.path, "size": c.size, "importance": c.importance,
-                       "loss": c.loss, "reasons": c.reasons} for c in s.chosen]}
+                       "loss": c.loss, "reasons": c.reasons, "kept": c.kept} for c in s.chosen]}
 
 
 def to_json_dict(a: Analysis) -> dict:

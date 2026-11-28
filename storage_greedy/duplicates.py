@@ -17,13 +17,14 @@ class Changed:
 
 @dataclass
 class DupResult:
-    """중복 그룹, 보존 파일(dup_keeps), 사본(dup_copy_set), 검사 중 변경, 읽기 오류."""
+    """중복 그룹, 보존 파일(dup_keeps), 사본(dup_copy_set), 사본별 남는 파일, 검사 중 변경, 읽기 오류."""
 
     groups: list[list[str]] = field(default_factory=list)
     keeps: set[str] = field(default_factory=set)
     copies: set[str] = field(default_factory=set)
     changed: list[Changed] = field(default_factory=list)
     issues: list[ScanIssue] = field(default_factory=list)
+    kept_of: dict[str, str] = field(default_factory=dict)  # 사본 경로 → 같은 내용으로 남는 파일 경로
 
 
 def _recent(info: FileInfo) -> float:
@@ -75,8 +76,14 @@ def _decide(group: list[FileInfo], imp: Callable[[str], float], result: DupResul
     unprotected = [f for f in group if not f.protected]
     if len(unprotected) < len(group):
         # 보호 파일이 남으므로 보호되지 않은 파일은 모두 사본
-        result.copies.update(f.path for f in unprotected)
+        kept = min(f.path for f in group if f.protected)
+        for f in unprotected:
+            result.copies.add(f.path)
+            result.kept_of[f.path] = kept
         return
     keep = min(group, key=lambda f: (-imp(f.path), -_recent(f), f.path))
     result.keeps.add(keep.path)
-    result.copies.update(f.path for f in group if f is not keep)
+    for f in group:
+        if f is not keep:
+            result.copies.add(f.path)
+            result.kept_of[f.path] = keep.path

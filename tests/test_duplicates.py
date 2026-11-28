@@ -59,3 +59,10 @@ def test_changed_during_hash(tmp_path, monkeypatch):
     _, d = run(tmp_path, [Spec("a", b"k" * 20), Spec("b", b"k" * 20)])
     assert [(os.path.basename(c.path), "크기" in c.what) for c in d.changed] == [("b", True)]
     assert d.groups == []
+
+
+def test_copy_knows_which_file_is_kept(tmp_path):
+    _, d = run(tmp_path, [Spec("Documents/a.txt", b"x" * 100), Spec("Downloads/a.txt", b"x" * 100),
+                          Spec("p/b", b"z" * 9), Spec("q/b", b"z" * 9)], protect=[str(tmp_path / "p")])
+    kept = {os.path.relpath(c, tmp_path): os.path.relpath(k, tmp_path) for c, k in d.kept_of.items()}
+    assert kept == {"Downloads/a.txt": "Documents/a.txt", "q/b": "p/b"}

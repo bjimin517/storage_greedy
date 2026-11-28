@@ -23,3 +23,10 @@ def test_table_aligns_korean_display_width():
     lines = _table(["경로", "x"], [["가나다", "1"], ["abc", "2"]])
     assert len({_display_width(line.split("|")[0]) for line in lines if "|" in line}) == 1
     assert _display_width("가a") == 3
+
+
+def test_duplicate_row_shows_kept_file(tmp_path):
+    build(tmp_path, [Spec("Documents/r.pdf", b"d" * 4000), Spec("Downloads/r.pdf", b"d" * 4000)])
+    a = analyze(str(tmp_path), 1000, [], now=NOW)
+    assert "중복 사본 (남는 파일: Documents/r.pdf)" in render_text(a, depth=1)
+    assert to_json_dict(a)["recommendation"]["items"][0]["kept"].endswith("Documents/r.pdf")

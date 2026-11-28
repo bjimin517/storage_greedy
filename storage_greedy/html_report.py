@@ -9,7 +9,7 @@ import os
 
 from storage_greedy import similar
 from storage_greedy.pipeline import Analysis
-from storage_greedy.report import NOTE
+from storage_greedy.report import NOTE, reasons_text
 from storage_greedy.sizes import format_size
 from storage_greedy.tree import Node
 
@@ -112,7 +112,7 @@ def build_html(a: Analysis) -> str:
     s = a.best
     rows = "".join(
         f"<tr><td>{html.escape(os.path.relpath(c.path, a.root))}</td><td>{format_size(c.size)}</td>"
-        f"<td>{c.importance:.2f}</td><td>{c.loss:.2f}</td><td>{html.escape(', '.join(c.reasons))}</td></tr>"
+        f"<td>{c.importance:.2f}</td><td>{c.loss:.2f}</td><td>{html.escape(reasons_text(a, c))}</td></tr>"
         for c in s.chosen)
     status = "" if s.reached else '<p class="warn">목표 확보 불가: 후보를 모두 골라도 목표 용량에 못 미칩니다.</p>'
     issues = "".join(f"<li>{html.escape(os.path.relpath(i.path, a.root))} — {html.escape(i.reason)}</li>"

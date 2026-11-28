@@ -12,7 +12,8 @@ from storage_greedy.similar import SimilarResult
 
 @dataclass
 class Candidate:
-    """삭제 후보 하나. requires에 있는 후보가 모두 선택되기 전에는 고를 수 없다(유사 사진 대표)."""
+    """삭제 후보 하나. requires에 있는 후보가 모두 선택되기 전에는 고를 수 없다(유사 사진 대표).
+    kept는 중복 사본일 때 같은 내용으로 남는 파일 경로다."""
 
     path: str
     size: int
@@ -20,6 +21,7 @@ class Candidate:
     loss: float
     reasons: list[str] = field(default_factory=list)
     requires: frozenset[str] = frozenset()
+    kept: str | None = None
 
 
 def _labels(imp: Importance) -> list[str]:
@@ -45,7 +47,7 @@ def build_candidates(files: FileTable, imp: dict[str, Importance], dup: DupResul
         if path in eligible:
             info = eligible[path]
             stage1.append(Candidate(path, info.size, imp[path].total, 0.0,
-                                    ["중복 사본"] + _labels(imp[path])))
+                                    ["중복 사본"] + _labels(imp[path]), kept=dup.kept_of.get(path)))
     stage1.sort(key=lambda c: (c.importance, max(eligible[c.path].mtime, eligible[c.path].atime), c.path))
 
     # 2단계: 나머지 전부 (dup_keeps 포함). 기본 손실 = 중요도
