@@ -46,3 +46,9 @@ def build(root: Path, specs: list[Spec], now: float = NOW) -> None:
         path.write_bytes(data)
         atime_days = spec.mtime_days if spec.atime_days is None else spec.atime_days
         os.utime(path, ns=(int((now - atime_days * DAY) * 1e9), int((now - spec.mtime_days * DAY) * 1e9)))
+
+
+def cand(path: str, size: int, loss: float, requires=()):
+    """테스트용 후보 (중요도 = 손실, 이유 없음)."""
+    from storage_greedy.candidates import Candidate
+    return Candidate(path, size, loss, loss, [], frozenset(requires))
