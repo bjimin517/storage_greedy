@@ -8,6 +8,7 @@ from typing import Callable
 from storage_greedy.html_report import write_html
 from storage_greedy.pipeline import analyze
 from storage_greedy.report import render_text, write_json
+from storage_greedy.similar import offer_pillow_install
 from storage_greedy.sizes import parse_size
 
 
@@ -59,6 +60,8 @@ def main(argv: list[str] | None = None, input_fn: Callable[[str], str] = input) 
         target = parse_size(target_text)
         depth = _depth(args.depth)
         protect = [clean_path(p) for p in args.protect]
+        if os.path.isdir(root):          # 폴더가 맞을 때만, Pillow가 없으면 설치할지 묻는다 (거절하면 유사 사진만 건너뜀)
+            offer_pillow_install(input_fn)
         result = analyze(root, target, protect, args.similar)
     except ValueError as error:
         print(f"오류: {error}", file=sys.stderr)

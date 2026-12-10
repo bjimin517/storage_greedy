@@ -55,3 +55,14 @@ def test_eof_at_prompt_returns_2(capsys):
         raise EOFError
     assert main([], input_fn=eof) == 2
     assert "입력" in capsys.readouterr().err
+
+
+def test_missing_pillow_install_is_asked(tmp_path, monkeypatch):
+    from storage_greedy import similar
+    monkeypatch.setattr(similar, "PIL_AVAILABLE", False)
+    monkeypatch.setattr(similar, "Image", None)
+    build(tmp_path / "d", [Spec("a.tmp", size=10)])
+    prompts = []
+    assert main([str(tmp_path / "d"), "--target", "5B"],
+                input_fn=lambda prompt: prompts.append(prompt) or "n") == 0
+    assert len(prompts) == 1 and "Pillow" in prompts[0]

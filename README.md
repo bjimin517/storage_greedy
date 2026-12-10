@@ -39,7 +39,7 @@ python3 -m venv .venv
 | 실행 | `.venv/bin/python main.py <폴더> --target 2MB` | `.venv\Scripts\python main.py <폴더> --target 2MB` |
 | 테스트 | `.venv/bin/python -m pytest -q` | `.venv\Scripts\python -m pytest -q` |
 
-주요 옵션: `--protect <경로>`(여러 개면 반복), `--similar auto|review`, `--depth 3|all`, `--json 결과.json`, `--html 결과.html`. 인자 없이 실행하면 폴더와 용량을 물어봅니다. SPEC에 따라 실험·시연은 테스트용 폴더에서만 합니다.
+주요 옵션: `--protect <경로>`(여러 개면 반복), `--similar auto|review`, `--depth 3|all`, `--json 결과.json`, `--html 결과.html`. 인자 없이 실행하면 폴더와 용량을 물어봅니다. Pillow가 설치되어 있지 않으면 설치할지 묻고, 동의하면 설치한 뒤 유사 사진까지 분석합니다(거절하면 유사 사진만 건너뜀). SPEC에 따라 실험·시연은 테스트용 폴더에서만 합니다.
 
 > 테스트 중 일부(권한 오류 재현 등)는 macOS·Linux 기준이라 Windows에서는 건너뛰거나 실패할 수 있습니다. 시각화 페이지는 Windows에서도 그대로 동작합니다.
 
@@ -60,5 +60,5 @@ python3 -m venv .venv
 | `storage_greedy/` | 스캔(스택·해시 테이블), 중요도, 중복·유사 사진, 후보, 그리디·완전탐색, 출력 |
 | `storage_greedy/explain.py`, `webapp.py`, `demo.py` | 시각화 페이지용 JSON, 브라우저 진입점, 데모 폴더 |
 | `app/template.html` → `app/storage_greedy_app.html` | 시각화 페이지 (빌드 결과물) |
-| `experiments/` | T(유사 임계값), 완전탐색 상한, 그리디-최적 격차 실험 |
+| `experiments/` | T(유사 임계값), 완전탐색 상한, 그리디-최적 격차, 네 상황 비교, 후보가 많을 때의 DP 비교, 단순 규칙(오래된 순) 비교 실험 |
 | `docs/superpowers/` | 설계와 구현 계획 |

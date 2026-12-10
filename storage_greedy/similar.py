@@ -3,6 +3,8 @@
 Pillow는 '열기 → 9×8 축소 → 흑백 변환'과 해상도 읽기에만 쓴다.
 dHash 비트 계산, 해밍 거리, 그리디 묶기는 직접 구현한다.
 """
+import importlib
+import sys
 from dataclasses import dataclass, field
 from typing import Callable
 
@@ -18,6 +20,41 @@ try:
 except ImportError:  # Pillow가 없으면 유사 사진 탐지만 건너뛴다
     Image = None
     PIL_AVAILABLE = False
+
+
+def _run_pip(cmd: list[str]) -> int:
+    """pip 설치 명령을 실행하고 종료 코드를 돌려준다."""
+    import subprocess   # 설치할 때만 불러온다 (브라우저 시각화 페이지에서는 쓰지 않음)
+    return subprocess.run(cmd).returncode
+
+
+def offer_pillow_install(ask: Callable[[str], str] = input, run: Callable[[list[str]], int] | None = None) -> bool:
+    """Pillow가 없으면 설치할지 묻고, 동의하면 pip로 설치한 뒤 다시 불러온다. 쓸 수 있게 되면 True.
+
+    사용자의 동의 없이는 설치하지 않는다. 거절·입력 없음·설치 실패면 유사 사진 탐지만 건너뛴다.
+    """
+    global Image, PIL_AVAILABLE
+    if PIL_AVAILABLE:
+        return True
+    try:
+        answer = ask("유사 사진 탐지에 필요한 Pillow가 설치되어 있지 않습니다. 지금 설치할까요? [y/N]: ")
+    except (EOFError, KeyboardInterrupt):
+        return False
+    if answer.strip().lower() not in ("y", "yes", "예", "네"):
+        return False
+    cmd = [sys.executable, "-m", "pip", "install", "pillow"]
+    print("Pillow 설치 중: " + " ".join(cmd), flush=True)
+    if (run or _run_pip)(cmd) != 0:
+        print("Pillow를 설치하지 못했습니다. 유사 사진 탐지를 건너뜁니다.", file=sys.stderr)
+        return False
+    importlib.invalidate_caches()   # 방금 설치한 패키지를 찾을 수 있게 import 캐시를 비운다
+    try:
+        from PIL import Image as loaded
+    except ImportError:
+        print("Pillow를 설치하지 못했습니다. 유사 사진 탐지를 건너뜁니다.", file=sys.stderr)
+        return False
+    Image, PIL_AVAILABLE = loaded, True
+    return True
 
 DEFAULT_T = 14  # 해밍 거리 임계값: 합성 이미지 실험으로 정한 값 (결정 13, experiments/exp_dhash_threshold.py)
 
